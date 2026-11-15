@@ -20,7 +20,7 @@ Open http://127.0.0.1:8000. The header should say **Engine: Python backend**. Th
 
 Without Python, open `index.html` directly or use the live demo. The browser engine supports simulation, error mode, diagnosis, A/B setup comparisons and local CSV reports. Saving experiments requires the backend.
 
-Use **Generate** beside the sample selector to build a program from a short questionnaire. Choose mixed hazards, a RAW dependency chain, independent instructions, memory operations or a bounded loop, then set an approximate program size. Generated code replaces the editor contents and runs immediately.
+Use **Generate** beside the sample selector to build a program from a short questionnaire. Programs are grouped by hazard class: structural (multiplier, load/store unit, ALUs), data (RAW chain, WAR/WAW, a stalled instruction blocking others), control (counted loop, alternating if/else), or all three together. Each program is written so that one hazard dominates. After it runs, a note under the editor gives the cycle count without and with the matching solution and a button that switches the solution on. The earlier general patterns remain under "Other patterns".
 
 ## What it models
 

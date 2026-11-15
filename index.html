@@ -309,6 +309,7 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
       <textarea id="src" spellcheck="false" aria-label="Assembly program"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="bRun">Run program</button><span class="hint">Ctrl+Enter</span></div>
       <div class="err" id="err" hidden></div>
+      <div id="genNote" hidden aria-live="polite" style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:12.5px"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="bCsv">Download run report (CSV)</button></div>
       <div id="beTools" hidden>
         <div class="row" style="margin-top:8px"><input id="expName" type="text" maxlength="100" placeholder="Name this run" aria-label="Name for saved run" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:var(--surface);color:var(--ink)"><button class="btn" id="bSave">Save run</button></div>
@@ -489,19 +490,39 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
 <dialog class="generator" id="generatorDialog" aria-labelledby="genTitle">
   <form class="genform" id="generatorForm">
     <h2 id="genTitle">Generate an assembly program</h2>
-    <p class="hint">Choose a pattern to create a small, valid program for the simulator. Generated code replaces the editor contents.</p>
+    <p class="hint">Pick the hazard you want to test. The program is written so that hazard dominates, and after it runs you get its cycle count without and with the matching solution, plus a button to switch the solution on. Generated code replaces the editor contents.</p>
     <label>What should the program demonstrate?
       <select id="genPattern">
-        <option value="mix">Mixed operations and hazards</option>
-        <option value="raw">RAW dependency chain</option>
-        <option value="ilp">Independent instructions (high ILP)</option>
-        <option value="memory">Loads, arithmetic and a stored result</option>
-        <option value="loop">A bounded counted loop</option>
+        <optgroup label="Structural hazards">
+          <option value="s-mul">Multiplies competing for one multiplier</option>
+          <option value="s-mem">Loads competing for one load/store unit</option>
+          <option value="s-alu">More ALU work than ALUs</option>
+        </optgroup>
+        <optgroup label="Data hazards">
+          <option value="d-raw">RAW chain (tests forwarding)</option>
+          <option value="d-false">WAR and WAW (tests renaming)</option>
+          <option value="d-ooo">Stalled instruction blocking others (tests out-of-order)</option>
+        </optgroup>
+        <optgroup label="Control hazards">
+          <option value="c-loop">Counted loop (easy to predict)</option>
+          <option value="c-alt">Alternating if/else (hard to predict)</option>
+        </optgroup>
+        <optgroup label="All three">
+          <option value="all">Structural + data + control together</option>
+        </optgroup>
+        <optgroup label="Other patterns">
+          <option value="mix">Mixed operations and hazards</option>
+          <option value="raw">RAW dependency chain (reuses one register)</option>
+          <option value="ilp">Independent instructions (high ILP)</option>
+          <option value="memory">Loads, arithmetic and a stored result</option>
+          <option value="loop">A bounded counted loop</option>
+        </optgroup>
       </select>
     </label>
-    <label>Program size <span class="hint" style="font-weight:400">Approximate number of assembly instructions</span>
+    <label>Program size <span class="hint" style="font-weight:400">Approximate number of instructions. For the loop programs it sets how many times the loop runs.</span>
       <input id="genSize" type="number" min="6" max="24" value="12">
     </label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" id="genSetup" checked style="width:auto;margin-top:3px"><span>Set the processor so the hazard is visible <span class="hint" style="display:block">Resets the processor settings to the ones this test needs. Applies to the hazard programs only.</span></span></label>
     <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" type="button" id="genCancel">Cancel</button><button class="btn primary" type="submit">Create program</button></div>
   </form>
 </dialog>
@@ -926,45 +947,147 @@ const pct=v=>(v*100).toFixed(0)+'%';
 /* ================= CONTROLS ================= */
 const sel=$('#sample'); Object.keys(SAMPLES).forEach(k=>{const o=document.createElement('option');o.textContent=k;sel.appendChild(o);});
 const customSample=document.createElement('option');customSample.value='__generated__';customSample.textContent='Generated program';sel.appendChild(customSample);
-sel.onchange=()=>{if(SAMPLES[sel.value]){$('#src').value=SAMPLES[sel.value];load();}};
+sel.onchange=()=>{if(SAMPLES[sel.value]){$('#src').value=SAMPLES[sel.value];load();}};   // load() clears the generator note
 const genDialog=$('#generatorDialog');
 $('#bGenerate').onclick=()=>genDialog.showModal();
 $('#genCancel').onclick=()=>genDialog.close();
 genDialog.addEventListener('click',e=>{if(e.target===genDialog)genDialog.close();});
+/* ================= PROGRAM GENERATOR =================
+   Hazard-targeted programs. Each case is written so that one kind of hazard dominates, and names the
+   processor setup (base) in which the hazard is visible and the one setting (fix) that resolves it. */
+const GEN_CASES={
+  's-mul':{t:'Structural hazard: one multiplier',base:{},fix:{pipe:true},fixName:'pipelined units'},
+  's-mem':{t:'Structural hazard: one load/store unit',base:{},fix:{units:{MEM:2}},fixName:'a second load/store unit'},
+  's-alu':{t:'Structural hazard: too few ALUs',base:{width:4,units:{ALU:1}},fix:{units:{ALU:4}},fixName:'four ALUs'},
+  'd-raw':{t:'Data hazard: RAW chain',base:{fwd:false},fix:{fwd:true},fixName:'data forwarding'},
+  'd-false':{t:'Data hazard: WAR and WAW',base:{width:4,ooo:true},fix:{rename:true},fixName:'register renaming'},
+  'd-ooo':{t:'Data hazard: a stalled instruction blocks independent work',base:{},fix:{ooo:true},fixName:'out-of-order issue'},
+  'c-loop':{t:'Control hazard: counted loop',base:{bp:'stall'},fix:{bp:'2bit'},fixName:'the 2-bit branch predictor',ctrl:true},
+  'c-alt':{t:'Control hazard: alternating if/else',base:{bp:'stall'},fix:{bp:'2bit'},fixName:'the 2-bit branch predictor',ctrl:true},
+  'all':{t:'Structural, data and control hazards together',base:{fwd:false,rename:false,ooo:false,pipe:false,bp:'stall'},fix:{fwd:true,rename:true,ooo:true,pipe:true,bp:'2bit'},fixName:'every hazard solution'}
+};
 function generatedProgram(pattern,size){
-  const lines=[`; Generated ${pattern} program (${size} requested instructions)`];
+  const L=[], lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+  if(pattern==='s-mul'){
+    const n=lim(size,2,15);
+    L.push(`; Structural hazard: ${n} independent multiplies, one multiplier`,'; Operands are R0, so there are no data dependencies: every stall is a busy unit.');
+    for(let i=1;i<=n;i++) L.push(`MUL  R${i}, R0, R0`);
+    return L.join('\n');
+  }
+  if(pattern==='s-mem'){
+    const n=lim(size,2,15);
+    L.push(`; Structural hazard: ${n} independent loads, one load/store unit`,'; Each load reads a different word into a different register.');
+    for(let i=1;i<=n;i++) L.push(`LW   R${i}, ${i-1}(R0)`);
+    return L.join('\n');
+  }
+  if(pattern==='s-alu'){
+    const n=lim(size,2,15);
+    L.push(`; Structural hazard: ${n} independent ALU operations, more than the ALUs can take per cycle`);
+    for(let i=1;i<=n;i++) L.push(`ADDI R${i}, R0, ${i}`);
+    return L.join('\n');
+  }
+  if(pattern==='d-raw'){
+    const n=lim(size,2,15);
+    L.push(`; Data hazard (RAW only): each instruction needs the previous result`,'; Every result goes to a new register, so there is no WAR or WAW.','ADDI R1, R0, 1');
+    for(let i=2;i<=n;i++) L.push(`ADD  R${i}, R${i-1}, R${i-1}    ; RAW on R${i-1}`);
+    return L.join('\n');
+  }
+  if(pattern==='d-false'){
+    const blocks=lim(Math.floor(size/4),1,6);
+    L.push('; Data hazard (WAR and WAW): R1 is reused for unrelated work','; Each block: slow value in R1, one use of it, then R1 is overwritten and used again.');
+    for(let b=0;b<blocks;b++) L.push(`MUL  R1, R0, R0         ; slow write to R1`,`ADD  R${2+2*b}, R1, R1         ; reads R1`,`ADDI R1, R0, ${b+1}          ; WAW with the MUL, WAR with the ADD`,`ADD  R${3+2*b}, R1, R1         ; reads the new R1`);
+    return L.join('\n');
+  }
+  if(pattern==='d-ooo'){
+    const blocks=lim(Math.floor(size/4),1,3);
+    L.push('; Data hazard: a RAW stall holds up independent instructions behind it','; Each block: slow multiply, an ADD that must wait for it, then loads that need nothing.');
+    for(let b=0;b<blocks;b++){const r=4*b; L.push(`MUL  R${r+1}, R0, R0          ; slow`,`ADD  R${r+2}, R${r+1}, R${r+1}          ; RAW: waits for the multiply`,`LW   R${r+3}, ${2*b}(R0)          ; independent`,`LW   R${r+4}, ${2*b+1}(R0)          ; independent`);}
+    return L.join('\n');
+  }
+  if(pattern==='c-loop'){
+    const n=lim(size-2,4,20);
+    L.push(`; Control hazard: a loop that runs ${n} times`,'; The branch is taken every time except the last, so it is easy to predict.',
+      'ADDI R1, R0, 0      ; counter',`ADDI R2, R0, ${n}      ; limit`,'loop: ADDI R3, R3, 2 ; work','ADDI R1, R1, 1','BNE  R1, R2, loop','SW   R3, 20(R0)');
+    return L.join('\n');
+  }
+  if(pattern==='c-alt'){
+    const n=lim(size-2+(size%2),4,20);
+    L.push(`; Control hazard: an if/else that alternates on every one of ${n} loop passes`,'; The inner branch flips each time, which a 2-bit predictor cannot learn.',
+      'ADDI R1, R0, 0      ; counter',`ADDI R2, R0, ${n}      ; limit`,'loop: ANDI R3, R1, 1 ; is the counter odd?','BEQ  R3, R0, even','ADDI R4, R4, 3      ; odd path','J    next','even: ADDI R5, R5, 2 ; even path','next: ADDI R1, R1, 1','BNE  R1, R2, loop');
+    return L.join('\n');
+  }
+  if(pattern==='all'){
+    const k=lim(Math.floor(size/6),1,3), n=lim(size-8,3,12);
+    L.push('; All three hazard classes in one program','; --- structural: multiplies share one multiplier');
+    for(let i=1;i<=k+1;i++) L.push(`MUL  R${i}, R0, R0`);
+    L.push('; --- data: RAW, then R5 is reused (WAR and WAW)');
+    for(let b=0;b<k;b++) L.push(`MUL  R5, R0, R0`,`ADD  R${6+2*b}, R5, R5`,`ADDI R5, R0, ${b+1}`,`ADD  R${7+2*b}, R5, R5`);
+    L.push('; --- control: a counted loop',`ADDI R13, R0, ${n}`,'loop: ADDI R12, R12, 2','SUBI R13, R13, 1','BNE  R13, R0, loop','SW   R12, 20(R0)');
+    return L.join('\n');
+  }
+  L.push(`; Generated ${pattern} program (${size} requested instructions)`);
   if(pattern==='loop'){
     const n=Math.max(2,Math.min(6,Math.floor((size-2)/3)));
-    lines.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; sum','ADDI R14, R0, 0    ; loop counter',`ADDI R15, R0, ${n}    ; loop limit`,'loop: LW R2, 0(R1)','ADD R3, R3, R2','ADDI R1, R1, 1','ADDI R14, R14, 1','BNE R14, R15, loop','SW R3, 20(R0)');
-    return lines.join('\n');
+    L.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; sum','ADDI R14, R0, 0    ; loop counter',`ADDI R15, R0, ${n}    ; loop limit`,'loop: LW R2, 0(R1)','ADD R3, R3, R2','ADDI R1, R1, 1','ADDI R14, R14, 1','BNE R14, R15, loop','SW R3, 20(R0)');
+    return L.join('\n');
   }
   if(pattern==='memory'){
-    lines.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; accumulator');
+    L.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; accumulator');
     const reps=Math.max(1,Math.floor((size-3)/3));
-    for(let i=0;i<reps;i++) lines.push(`LW R2, ${i}(R1)`,`ADD R3, R3, R2`,`ADDI R1, R1, 1`);
-    lines.push('SW R3, 20(R0)'); return lines.join('\n');
+    for(let i=0;i<reps;i++) L.push(`LW R2, ${i}(R1)`,`ADD R3, R3, R2`,`ADDI R1, R1, 1`);
+    L.push('SW R3, 20(R0)'); return L.join('\n');
   }
   if(pattern==='raw'){
-    lines.push('ADDI R1, R0, 2','ADDI R2, R0, 1');
-    for(let i=2;i<size;i++) lines.push(`ADD R1, R1, R2${i%4===0?'    ; true dependency (RAW)':''}`);
-    return lines.join('\n');
+    L.push('ADDI R1, R0, 2','ADDI R2, R0, 1');
+    for(let i=2;i<size;i++) L.push(`ADD R1, R1, R2${i%4===0?'    ; true dependency (RAW)':''}`);
+    return L.join('\n');
   }
   if(pattern==='ilp'){
     const ops=['ADDI','XOR','OR','AND','SLT','SUB','ADD','ORI','ANDI','SUBI','ADDI','XOR','OR','AND','SLT'];
     for(let i=0;i<size;i++){
-      if(i<ops.length){const d=i+1,op=ops[i];lines.push(['ADDI','ORI','ANDI','SUBI'].includes(op)?`${op} R${d}, R0, ${i+1}`:`${op} R${d}, R0, R0`);}
-      else lines.push('NOP    ; independent slot (all result registers are occupied)');
+      if(i<ops.length){const d=i+1,op=ops[i];L.push(['ADDI','ORI','ANDI','SUBI'].includes(op)?`${op} R${d}, R0, ${i+1}`:`${op} R${d}, R0, R0`);}
+      else L.push('NOP    ; independent slot (all result registers are occupied)');
     }
-    return lines.join('\n');
+    return L.join('\n');
   }
-  lines.push('ADDI R1, R0, 5','ADDI R2, R0, 3');
+  L.push('ADDI R1, R0, 5','ADDI R2, R0, 3');
   const ops=['ADD R3, R1, R2','MUL R4, R3, R2','SUB R5, R4, R1','ADD R3, R5, R2','LW R6, 0(R0)','ADD R7, R6, R3','SW R7, 24(R0)','XOR R8, R5, R2','MUL R9, R8, R1','ADD R10, R9, R7'];
-  for(let i=0;i<size-2;i++) lines.push(ops[i%ops.length]);
-  return lines.join('\n');
+  for(let i=0;i<size-2;i++) L.push(ops[i%ops.length]);
+  return L.join('\n');
+}
+/* ================= END PROGRAM GENERATOR ================= */
+let genState=null;
+function mergeCfg(c,over){
+  const o=JSON.parse(JSON.stringify(c));
+  Object.entries(over||{}).forEach(([k,v])=>{if(v&&typeof v==='object') Object.assign(o[k],v); else o[k]=v;});
+  return o;
+}
+/* After generating a hazard program: measure it without and with its fix, and offer the fix as one button. */
+function renderGenNote(){
+  const el=$('#genNote'), g=genState;
+  if(!g){el.hidden=true; el.innerHTML=''; return;}
+  const c=GEN_CASES[g.key], p=parse(g.src); if(p.errs.length){el.hidden=true; return;}
+  const ex=execute(p.prog), run=cf=>simulate(p.prog,ex.trace,cf);
+  const a=run(g.base), b=run(mergeCfg(g.base,c.fix));
+  const names={RAW:'RAW',WAR:'WAR',WAW:'WAW',STRUCT:'structural',MEMORD:'memory order',ORDER:'in-order blocking',CTRL:'control (fetch waiting)',ROBFULL:'reorder buffer full'};
+  const top=Object.entries(a.st).filter(([k,v])=>v&&names[k]).sort((x,y)=>y[1]-x[1]).slice(0,3).map(([k,v])=>`${v} ${names[k]}`).join(', ');
+  let h=`<b>${esc(c.t)}</b><br>${a.cycles} cycles without ${esc(c.fixName)}, <b>${b.cycles}</b> with it`+
+    (a.cycles===b.cycles?' (no change with these settings)':` (${(a.cycles/b.cycles).toFixed(2)}× faster)`)+`. Stall slots before: ${top||'none'}.`;
+  if(c.ctrl){const nt=run(mergeCfg(g.base,{bp:'nt'}));
+    h+=`<br>Fetch stalls: ${a.cycles} cycles · predict not-taken: ${nt.cycles} (${nt.mispred} of ${nt.branches} wrong) · 2-bit: ${b.cycles} (${b.mispred} of ${b.branches} wrong).`;}
+  h+=`<div class="row" style="margin-top:6px"><button class="btn" id="genFix" aria-pressed="${g.on}">${g.on?'Turn off':'Turn on'} ${esc(c.fixName)}</button></div>`;
+  el.hidden=false; el.innerHTML=h;
+  $('#genFix').onclick=()=>{g.on=!g.on; cfg=g.on?mergeCfg(g.base,c.fix):mergeCfg(g.base,{}); syncControls(); rerun(); renderGenNote();};
 }
 $('#generatorForm').addEventListener('submit',e=>{
   e.preventDefault(); const pattern=$('#genPattern').value,size=clamp(parseInt($('#genSize').value,10)||12,6,24);
-  $('#genSize').value=size; $('#src').value=generatedProgram(pattern,size); sel.value='__generated__'; genDialog.close(); load();
+  const src=generatedProgram(pattern,size);
+  $('#genSize').value=size; $('#src').value=src; sel.value='__generated__'; genDialog.close();
+  if(GEN_CASES[pattern]){
+    if($('#genSetup').checked) cfg=mergeCfg(DEF,GEN_CASES[pattern].base);
+    genState={key:pattern,src,base:mergeCfg(cfg,{}),on:false}; syncControls();
+  }else genState=null;
+  load(); renderGenNote();
 });
 $('#bRun').onclick=()=>load();
 $('#src').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();load();}});
@@ -1067,6 +1190,7 @@ $('#bCsv').onclick=async()=>{
 
 async function load(){
   pause();
+  if(genState&&$('#src').value!==genState.src){genState=null; renderGenNote();}   // the editor no longer holds the generated program
   if(API!==null){ selId=null; await rerun(true); return; }
   const r=parse($('#src').value); const e=$('#err');
   if(r.errs.length){e.hidden=false;e.textContent=r.errs.join('\n');$('#errorPanel').hidden=true;errorReqN++;return;}

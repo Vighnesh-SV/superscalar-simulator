@@ -19,7 +19,7 @@ This page supersedes the implementation-status statements in `Planned-Features.d
 - Configurable reorder buffer size with its own stall reason and diagnosis entry.
 - Issue width × execution units heatmap (16 re-simulated combinations).
 - Dependency graph with lane-routed arrows, per-type show/hide, and hover tracing.
-- In-browser program generator with selectable hazard/workload patterns and approximate size; generated programs are parsed and run by the same simulator as hand-written code.
+- In-browser program generator with hazard-targeted programs (structural, data, control, all three), each paired with the processor setup that exposes the hazard and the setting that resolves it, plus a measured before/after note. Generated programs are parsed and run by the same simulator as hand-written code.
 
 ## Model boundaries
 
