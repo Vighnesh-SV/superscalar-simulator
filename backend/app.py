@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from simulator.analysis import dependency_graph, run_program, static_hazards
 from simulator.assembler import parse
+from simulator.errors import unsafe_data_results
 from simulator.samples import SAMPLES
 from simulator.scheduler import DEFAULT_CONFIG, UNAME, summary, to_json
 
@@ -28,9 +29,12 @@ ROOT = Path(__file__).resolve().parent
 INDEX = ROOT.parent / 'index.html'
 DB_PATH = Path(os.environ.get('SIM_DB', ROOT / 'experiments.db'))
 
-app = FastAPI(title='Superscalar Simulator API', version='1.0.0',
-              description='Cycle-by-cycle superscalar scheduling: hazards, issue, metrics and comparisons.')
-app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['*'], allow_headers=['*'])
+app = FastAPI(title='Superscalar CPU Instruction Scheduling and Performance Simulator API', version='1.1.0',
+              description='Cycle-by-cycle scheduling, hazard analysis, data-error mode and performance comparisons.')
+app.add_middleware(CORSMiddleware,
+                   allow_origins=['null', 'http://127.0.0.1:5500', 'http://localhost:5500'],
+                   allow_methods=['GET', 'POST', 'DELETE'],
+                   allow_headers=['Content-Type'])
 
 
 # ---------- request models ----------
@@ -131,10 +135,22 @@ def simulate_ep(body: SimulateIn):
     r = _run(body, compare=body.compare)
     sim = to_json(r['sim']) if body.snapshots else summary(r['sim'])
     out = {'cfg': r['cfg'], 'prog': r['prog'], 'trace': r['trace'], 'trunc': r['trunc'],
-           'hazards': r['hazards'], 'sim': sim}
+           'final': r['final'], 'hazards': r['hazards'], 'sim': sim}
     if body.compare:
         out['compare'] = r['compare']
     return out
+
+
+@app.post('/api/error-mode')
+def error_mode(body: ProgramIn):
+    """Compare normal results with results after removing data-hazard interlocks."""
+    cfg = body.config.model_dump()
+    cfg['unsafe'] = True
+    r = run_program(body.source, cfg, with_compare=False)
+    if r['errs']:
+        raise HTTPException(422, detail={'errors': r['errs']})
+    return {'result': unsafe_data_results(r['prog'], r['sim'], r['final']),
+            'trunc': r['trunc']}
 
 
 @app.post('/api/compare')
@@ -143,7 +159,10 @@ def compare_ep(body: ProgramIn):
     r = _run(body)
     s = r['sim']
     base = r['compare']['widths'][0]['r']['cycles']
-    return {'current': {**summary(s), 'speedup': base / s['cycles']}, **r['compare']}
+    return {'current': {**summary(s), 'cpi': s['cycles'] / max(1, s['committed']),
+                        'speedup': base / s['cycles'],
+                        'speedup_vs_nonpipelined': r['compare']['nonpipelined']['cycles'] / s['cycles']},
+            'trunc': r['trunc'], **r['compare']}
 
 
 @app.post('/api/report')
@@ -159,7 +178,13 @@ def report(body: ProgramIn):
     w.writerow([])
     w.writerow(['Metric', 'Value'])
     for k, v in [('Total cycles', s['cycles']), ('Instructions committed', s['committed']),
+                 ('CPI', f"{s['cycles'] / max(1, s['committed']):.3f}"),
                  ('IPC (throughput)', f"{s['ipc']:.3f}"), ('Speedup vs 1-issue', f"{base / s['cycles']:.3f}"),
+                 ('Non-pipelined cycles', cmp['nonpipelined']['cycles']),
+                 ('CPI (non-pipelined)', f"{cmp['nonpipelined']['cpi']:.3f}"),
+                 ('Speedup vs non-pipelined', f"{cmp['nonpipelined']['cycles'] / s['cycles']:.3f}"),
+                 ('Trace truncated', 'yes' if r['trunc'] else 'no'),
+                 ('Cycle limit reached', 'yes' if s['limit'] else 'no'),
                  ('Unit utilization', f"{s['util']:.1%}"), ('Issue slot use', f"{s['issueUtil']:.1%}"),
                  ('Branches', s['branches']), ('Mispredictions', s['mispred']), ('Flushed', s['flushedTotal'])]:
         w.writerow([k, v])
@@ -168,10 +193,17 @@ def report(body: ProgramIn):
     for k, v in s['st'].items():
         w.writerow([k, v])
     w.writerow([])
-    w.writerow(['Issue width', 'Cycles', 'IPC', 'Speedup', 'Unit util', 'Issue slot use'])
+    w.writerow(['Non-pipelined baseline', cmp['nonpipelined']['cycles'],
+                f"{cmp['nonpipelined']['cpi']:.3f}", f"{cmp['nonpipelined']['ipc']:.3f}"])
+    w.writerow([])
+    w.writerow(['Issue width', 'Cycles', 'CPI', 'IPC', 'Speedup vs 1-issue', 'Speedup vs non-pipelined',
+                'Efficiency vs ideal width', 'Unit util', 'Issue slot use'])
     for x in cmp['widths']:
         q = x['r']
-        w.writerow([x['w'], q['cycles'], f"{q['ipc']:.3f}", f"{x['speedup']:.3f}", f"{q['util']:.1%}", f"{q['issueUtil']:.1%}"])
+        w.writerow([x['w'], q['cycles'], f"{q['cycles'] / max(1, q['committed']):.3f}",
+                    f"{q['ipc']:.3f}", f"{x['speedup']:.3f}",
+                    f"{x['speedup_vs_nonpipelined']:.3f}", f"{x['efficiency']:.1%}",
+                    f"{q['util']:.1%}", f"{q['issueUtil']:.1%}"])
     w.writerow([])
     w.writerow(['Hazard solution', 'Cycles', 'IPC'])
     for x in cmp['solutions']:

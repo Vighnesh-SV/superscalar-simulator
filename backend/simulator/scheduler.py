@@ -179,7 +179,7 @@ def simulate(prog, trace, cfg):
         blocker = None
 
         def check(x):
-            for pr in x.prod:
+            for pr in ([] if cfg.get('unsafe', False) else x.prod):
                 r, p = pr['r'], pr['p']
                 if not p:
                     continue
@@ -193,7 +193,7 @@ def simulate(prog, trace, cfg):
                         when = 'no forwarding, so it must wait for write-back'
                     return {'k': 'RAW', 's': f'RAW {R(r)}←{tag(p)}',
                             'm': f'{tag(x)} stalled, RAW hazard: needs {R(r)} from {tag(p)} {p.I["op"]}; {when}.'}
-            if not cfg['rename'] and x.dest:
+            if not cfg.get('unsafe', False) and not cfg['rename'] and x.dest:
                 for y in inflight:
                     if y.seq >= x.seq:
                         break

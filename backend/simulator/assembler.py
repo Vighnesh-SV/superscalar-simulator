@@ -154,4 +154,4 @@ def execute(prog):
         if op == 'HALT':
             break
         pc = ins['target'] if taken else pc + 1
-    return {'trace': tr, 'trunc': trunc}
+    return {'trace': tr, 'trunc': trunc, 'regs': R, 'mem': M}

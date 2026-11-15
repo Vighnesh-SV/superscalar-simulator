@@ -1,93 +1,79 @@
-# Superscalar Scheduling Simulator
+# Superscalar CPU Instruction Scheduling and Performance Simulator
 
 **Live demo:** https://vighnesh-sv.github.io/superscalar-simulator/
 
-Computer Architecture and Organization project (Unit 3: Pipeline Processing).
+This Computer Architecture and Organization project models a superscalar processor executing a simplified RISC-style program. It detects dependencies and resource conflicts, schedules instructions cycle by cycle, and compares a non-pipelined processor with 1-, 2-, 4- and 8-issue pipelines. The simulator reports cycles, CPI, IPC, utilization, issue-width speedup and measured hazard effects.
 
-A cycle-by-cycle simulator of a superscalar processor. It takes a short assembly program, finds data dependencies (RAW, WAR, WAW) and resource conflicts, schedules the instructions on multiple execution units, and compares single-issue with multi-issue execution (total cycles, IPC, utilization, speedup).
+## Run the simulator
 
-## Run it
+For the full application, use Windows PowerShell or Command Prompt:
 
-**With the backend (full product):** double-click `run.bat`, or:
-
-```bash
+```bat
 cd backend
-pip install -r requirements.txt
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
 python -m uvicorn app:app --port 8000
 ```
 
-Then open http://127.0.0.1:8000. The header shows **Engine: Python backend**. API docs are at http://127.0.0.1:8000/docs.
+Open http://127.0.0.1:8000. The header should say **Engine: Python backend**. The API reference is at http://127.0.0.1:8000/docs. On Windows, `run.bat` creates the project virtual environment and installs runtime dependencies on first use; `setup.bat` can also be run directly. To stop a server started with `run.bat`, press **Ctrl+C**; if Command Prompt asks `Terminate batch job (Y/N)?`, answer **Y**.
 
-**Without the backend:** open `index.html` in any browser. It falls back to the same engine in JavaScript (this is what the live demo uses). Saving runs and the CSV report need the backend.
+Without Python, open `index.html` directly or use the live demo. The browser engine supports simulation, error mode, diagnosis, A/B setup comparisons and local CSV reports. Saving experiments requires the backend.
 
-Live version: https://claude.ai/artifact/FRTp5aDL1iseGVdUUEmYxv
+Use **Generate** beside the sample selector to build a program from a short questionnaire. Choose mixed hazards, a RAW dependency chain, independent instructions, memory operations or a bounded loop, then set an approximate program size. Generated code replaces the editor contents and runs immediately.
 
-## Backend
+## What it models
 
-Python 3.10+ with FastAPI. The scheduling engine lives in `backend/simulator/`:
+- Assembly operations: ADD, SUB, AND, OR, XOR, SLT, ADDI, SUBI, ANDI, ORI, MUL, DIV, LW, SW, BEQ, BNE, BLT, J, NOP and HALT.
+- Registers R0–R15, with R0 fixed at zero; 64 memory words initialized to their word index plus one; addresses wrap modulo 64; arithmetic wraps to signed 32-bit values.
+- Five conceptual stages: fetch, decode/rename, issue queue, execute and in-order write-back/commit.
+- Configurable issue width, functional-unit counts and latencies, issue queue size, forwarding, register renaming, out-of-order issue, pipelined units and branch prediction.
+- Animated cycle view, timing diagram, source-level dependency graph, dynamic issue-level parallelism view, stall diagnosis and measured hardware-fix suggestions.
+- Data hazard error mode, which removes RAW/WAR/WAW interlocks and compares expected with unsafe register and memory results. Structural protection and the reference branch path remain fixed; branch outcome differences are reported but do not redirect the unsafe run.
+- Performance comparisons against a non-pipelined baseline and across issue widths. The non-pipelined model completes IF, ID, EX and WB for each instruction before starting the next. Its cycle count is the sum of `3 + EX latency` for every dynamically executed instruction. Speedups are reported against both the non-pipelined model and the 1-issue pipeline; width efficiency is the 1-issue speedup divided by issue width.
+- A/B comparisons of hardware configurations on the same program, with cycles, IPC, utilization and speedup.
+- Downloadable CSV reports with run metrics and per-instruction timing in either engine; saved experiments use SQLite in the backend.
 
-| File | Job |
+The simulator is an instructional model, not a complete commercial CPU or a binary-compatible MIPS implementation. Programs stop after 400 dynamically executed instructions; scheduling stops at 4,000 cycles. Incomplete runs are marked in the UI and report.
+
+## Backend API
+
+| Endpoint | Purpose |
 |---|---|
-| `assembler.py` | Parses the assembly text and runs the program once to get the real branch outcomes |
-| `scheduler.py` | Cycle-by-cycle pipeline: fetch, decode/rename, issue, execute, in-order commit |
-| `analysis.py` | Static RAW/WAR/WAW detection, dependency graph, issue-width and hazard-solution comparisons |
-| `app.py` | REST API, serves the UI, stores saved runs in SQLite |
+| `POST /api/assemble` | Parse instructions and return source-level hazards and graph data |
+| `POST /api/simulate` | Run the configured pipeline and return cycle snapshots |
+| `POST /api/error-mode` | Compare reference results with data-hazard interlocks removed |
+| `POST /api/compare` | Compare non-pipelined execution, issue widths and hazard settings |
+| `POST /api/report` | Download performance and per-instruction timing as CSV |
+| `GET/POST/DELETE /api/experiments` | List, save and delete named experiment records |
+| `GET /api/samples`, `/api/config/default`, `/api/health` | Read samples, defaults and service status |
 
-| Endpoint | What it does |
-|---|---|
-| `POST /api/simulate` | Full simulation with a snapshot of every cycle (the UI calls this) |
-| `POST /api/compare` | 1/2/4/8-issue comparison and the gain from each hazard solution |
-| `POST /api/assemble` | Parsed instructions, hazards and dependency graph only |
-| `POST /api/report` | CSV report of the run |
-| `GET/POST/DELETE /api/experiments` | Saved runs |
-| `GET /api/samples`, `/api/config/default`, `/api/health` | Sample programs, default settings, status |
+## Tests
 
-### Tests
+From the repository root, install development dependencies and run:
 
 ```bash
-cd backend
-pip install -r requirements-dev.txt
-python -m pytest tests
+python -m pip install -r backend/requirements-dev.txt
+python -m pytest backend/tests -q
 ```
 
-- `test_engine.py`: hand-traced cases (a lone instruction takes 5 cycles, forwarding removes the RAW stall, one multiplier causes a structural hazard, and so on).
-- `test_parity.py`: runs the JavaScript engine from `index.html` and checks the Python engine gives the identical result, cycle by cycle, for every sample program in 146 processor configurations.
-- `test_api.py`: every endpoint.
+The suite covers hand-traced scheduler cases, Python/JavaScript cycle-by-cycle parity across sample programs and hardware settings, API behavior, non-pipelined metrics, and data-hazard error results.
 
-## Features
+## Project files
 
-- Live animated pipeline: IF, ID, IS (issue queue), EX (ALU, multiplier, load/store, branch units), WB
-- Hazard detection with the exact reason for every stall
-- Hazard solutions you can switch on and off: data forwarding, register renaming, out-of-order issue, pipelined units, branch prediction (stall, predict not-taken, 2-bit predictor with flush)
-- Timing (space-time) diagram, dependency graph, hazard table
-- Performance comparison of 1, 2, 4 and 8-issue execution and of each hazard solution
+- `index.html` — standalone browser application and JavaScript simulator.
+- `backend/simulator/` — Python assembler, scheduling engine, analysis and error-mode evaluation.
+- `backend/app.py` — FastAPI endpoints and SQLite experiment storage.
+- `backend/tests/` — engine, parity and API tests.
+- `setup.bat` / `run.bat` — Windows virtual-environment setup and backend launcher.
+- `docs/Planned-Features.docx` — original planning snapshot; see `docs/Project-Status.md` for current implementation status.
 
-## Tech stack
-
-Frontend: HTML5, CSS3 and vanilla JavaScript in one file. Animations use the Web Animations API and the dependency graph uses inline SVG. Backend: Python, FastAPI, SQLite.
-
-## Planned features
-
-Planned features are tracked in a separate document shared with the team.
-
-## Project structure
-
-- `index.html` - the user interface (single file, no build step)
-- `backend/` - Python simulation engine, REST API and tests
-- `run.bat` - starts the backend and opens the UI
-- `docs/Planned-Features.docx` - planned next features (error mode, hazard diagnosis panel)
-
-## Working on it (for teammates)
+## Team workflow
 
 ```bash
 git clone https://github.com/Vighnesh-SV/superscalar-simulator.git
 cd superscalar-simulator
-# open index.html in any browser - that's it, no install needed
+git checkout -b your-feature
 ```
 
-Workflow:
-1. `git pull` before you start.
-2. Make a branch: `git checkout -b your-feature`
-3. Edit `index.html`, refresh the browser to test.
-4. `git add . && git commit -m "what you changed"` then `git push -u origin your-feature`
-5. Open a Pull Request on GitHub. Once merged into `main`, the live demo updates automatically.
+Run the checks above, commit your work on the branch, push it, and open a pull request. The GitHub Pages demo updates when changes reach `main`.

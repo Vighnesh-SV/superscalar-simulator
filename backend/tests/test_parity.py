@@ -61,6 +61,8 @@ CONFIGS += [
      'fwd': True, 'rename': True, 'ooo': True, 'pipe': True, 'bp': '2bit', 'window': 32},
     {'width': 4, 'units': {'ALU': 1, 'MUL': 1, 'MEM': 1, 'BR': 1}, 'lat': {'ALU': 1, 'MUL': 6, 'MEM': 4},
      'fwd': False, 'rename': False, 'ooo': True, 'pipe': False, 'bp': 'nt', 'window': 2},
+    {'width': 2, 'units': {'ALU': 2, 'MUL': 1, 'MEM': 1, 'BR': 1}, 'lat': {'ALU': 1, 'MUL': 3, 'MEM': 2},
+     'fwd': False, 'rename': False, 'ooo': False, 'pipe': False, 'bp': 'stall', 'window': 8, 'unsafe': True},
 ]
 
 

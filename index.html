@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Superscalar Scheduling Simulator</title>
+<title>Superscalar CPU Instruction Scheduling and Performance Simulator</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,6 +56,9 @@ h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn svg{width:14px;height:14px;fill:currentColor}
+dialog.generator{width:min(520px,calc(100vw - 28px));border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0005}
+dialog.generator::backdrop{background:#10182888;backdrop-filter:blur(2px)}
+.genform{display:grid;gap:14px}.genform h2{margin:0;font-size:18px}.genform p{margin:0}.genform label{display:grid;gap:6px;font-size:13px;font-weight:650}.genform select,.genform input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--surface);color:var(--ink);font:inherit}
 .cyc{font-family:var(--f-mono);font-size:13px;min-width:130px}
 .cyc b{font-size:20px;font-family:var(--f-display);font-stretch:110%}
 .scrub{flex:1 1 200px;min-width:140px;accent-color:var(--accent)}
@@ -205,10 +208,14 @@ table.td{border-collapse:separate;border-spacing:0;font-family:var(--f-mono);fon
 .td thead th.cur{background:var(--ink);color:var(--surface)}
 
 /* hazards */
-.arcwrap{overflow-x:auto}
+.arcwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);scrollbar-color:var(--line) transparent}
 .arcwrap svg{display:block;min-width:560px;width:100%;height:auto}
 .arcwrap text{fill:var(--ink);font-family:var(--f-mono);font-size:12px}
 .arcwrap text.m{fill:var(--muted);font-size:10.5px}
+.arcwrap .dep-row{fill:var(--surface,rgba(255,255,255,.025));stroke:var(--line);stroke-width:1}
+.arcwrap .dep-code{font-size:13px;font-weight:600}
+.arcwrap .dep-edge{fill:none;stroke-width:2.25;stroke-linecap:round;opacity:.94}
+.arcwrap .dep-label-bg{fill:var(--panel);stroke-width:1}
 table.hz{width:100%;border-collapse:collapse;font-size:12.5px}
 .hz th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:600}
 .hz td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -249,7 +256,7 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
 
 <header class="top">
   <div>
-    <h1>Superscalar Scheduling Simulator</h1>
+    <h1>Superscalar CPU Instruction Scheduling and Performance Simulator</h1>
     <div class="sub">Multi-issue pipeline with live hazard detection and resolution · <b>Unit 3: Pipeline Processing</b></div>
   </div>
   <div class="syll" aria-label="Syllabus topics covered">
@@ -275,12 +282,12 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
   <aside class="rail">
     <section class="panel">
       <h3>Program</h3>
-      <select id="sample" aria-label="Sample program"></select>
+      <div class="row" style="gap:6px"><select id="sample" aria-label="Sample program" style="flex:1;min-width:0"></select><button class="btn" id="bGenerate" type="button">Generate</button></div>
       <textarea id="src" spellcheck="false" aria-label="Assembly program"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn primary" id="bRun">Run program</button><span class="hint">Ctrl+Enter</span></div>
       <div class="err" id="err" hidden></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="bCsv">Download run report (CSV)</button></div>
       <div id="beTools" hidden>
-        <div class="row" style="margin-top:8px"><button class="btn" id="bCsv">Download report (CSV)</button></div>
         <div class="row" style="margin-top:8px"><input id="expName" type="text" maxlength="100" placeholder="Name this run" aria-label="Name for saved run" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:var(--surface);color:var(--ink)"><button class="btn" id="bSave">Save run</button></div>
       </div>
       <p class="hint" style="margin:8px 0 0">ADD SUB AND OR XOR SLT · ADDI SUBI ANDI ORI · MUL DIV · LW/SW Rx, off(Ry) · BEQ BNE BLT · J · NOP · HALT. Registers R0–R15 (R0 is always 0). Memory word <span class="mono">k</span> starts as k+1.</p>
@@ -321,6 +328,7 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
         </select>
       </div>
       <div class="presets"><button class="btn" id="pNone">No solutions</button><button class="btn" id="pAll">All solutions</button></div>
+      <div class="sw" style="margin-top:10px"><input type="checkbox" id="oErr"><label for="oErr"><b>Data hazard error mode</b><span>Remove RAW/WAR/WAW interlocks and bypass values. Structural and control protection stay active.</span></label></div>
     </section>
   </aside>
 
@@ -368,20 +376,33 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
 
     <!-- HAZARDS -->
     <section class="view" id="v-hazards" hidden>
+      <section class="panel" id="errorPanel" hidden>
+        <h2>Expected vs unsafe results</h2>
+        <p class="hint" style="margin:0 0 10px">This isolates data-hazard errors on the reference control-flow path. If an unsafe branch value differs, the divergence is reported; the run does not follow the altered path.</p>
+        <div id="errorResults"></div>
+      </section>
       <section class="panel">
         <h2>Dependency graph</h2>
-        <p class="hint" style="margin:0 0 8px">Arrows go from the earlier instruction to the later one. True dependencies (RAW) are on the right. False dependencies (WAR and WAW), which renaming can remove, are on the left.</p>
+        <p class="hint" style="margin:0 0 8px">This graph is source-level: arrows show dependencies in the listing, including lines that a branch path might not execute. True dependencies (RAW) are on the right; false dependencies (WAR and WAW), which renaming can remove, are on the left. The run-specific table below shows stalls that actually occurred.</p>
         <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--raw)"></i>RAW, solid</span><span><i style="background:var(--war)"></i>WAR, dashed</span><span><i style="background:var(--waw)"></i>WAW, dotted</span></div>
         <div class="arcwrap" id="arcs"></div>
       </section>
       <section class="panel">
         <h2>Measured stall cycles by cause</h2>
-        <p class="hint" style="margin:0 0 10px">One stall = one instruction waiting one cycle in the issue queue (fetch stalls count whole cycles). Toggle solutions on the left and watch these bars shrink.</p>
+        <p class="hint" style="margin:0 0 10px">One stall slot = one instruction waiting one cycle in the issue queue (fetch stalls count whole cycles). These run-time counts are distinct from the source-level dependency graph.</p>
         <div class="bars" id="stallBars"></div>
       </section>
       <section class="panel">
         <h2>Hazards found in the program</h2>
         <div class="tblwrap"><table class="hz" id="hzTable"></table></div>
+      </section>
+      <section class="panel">
+        <h2>Run-specific hazard diagnosis</h2>
+        <p class="hint" style="margin:0 0 10px">These entries come from this simulated run. Repeated loop instructions are identified by their dynamic instruction number.</p>
+        <div class="tblwrap"><table class="hz" id="diagTable"></table></div>
+        <h3 style="margin-top:14px">Measured hardware fixes</h3>
+        <p class="hint" style="margin:4px 0 10px">Each option is re-simulated on this program. The estimate is the measured cycle change for the whole run.</p>
+        <div id="fixSuggestions"></div>
       </section>
       <section class="panel">
         <h2>How each hazard is solved</h2>
@@ -394,8 +415,23 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
       <div class="stats" id="perfStats"></div>
       <section class="panel"><p class="insight" id="insight"></p></section>
       <section class="panel">
-        <h2>Total cycles by issue width</h2>
-        <p class="hint" style="margin:0 0 10px">Same program, same units and same hazard solutions. Only the issue width changes. Shorter bars are faster.</p>
+        <h2>A/B hardware configuration comparison</h2>
+        <p class="hint" style="margin:0 0 10px">Run this same program and dynamic control-flow trace on two hardware setups. Speedup is A's cycle count divided by B's.</p>
+        <div class="grid2" style="align-items:end">
+          <label>Setup A<select id="abA"><option value="current">Current settings</option><option value="scalar">Single issue, stall only</option><option value="wide">4-issue, OoO + full solutions</option><option value="eight">8-issue, current units</option></select></label>
+          <label>Setup B<select id="abB"><option value="current">Current settings</option><option value="scalar">Single issue, stall only</option><option value="wide" selected>4-issue, OoO + full solutions</option><option value="eight">8-issue, current units</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="btn primary" id="bAB">Compare setups</button></div>
+        <div id="abResults" aria-live="polite" style="margin-top:10px"></div>
+      </section>
+      <section class="panel">
+        <h2>Instruction-level parallelism in this run</h2>
+        <p class="hint" style="margin:0 0 10px">Instructions shown together were actually issued in the same cycle. Waiting instructions show observed data, ordering, or unit constraints. This is a dynamic view; the dependency graph above remains source-level.</p>
+        <div class="tblwrap"><table class="cmp" id="ilpTable"></table></div>
+      </section>
+      <section class="panel">
+        <h2>Pipeline performance by issue width</h2>
+        <p class="hint" style="margin:0 0 10px">Same program, units and hazard solutions; only issue width changes. Speedup is also compared with a non-pipelined processor that completes each instruction before starting the next.</p>
         <div class="bars" id="wBars"></div>
         <div class="tblwrap" style="margin-top:12px"><table class="cmp" id="wTable"></table></div>
       </section>
@@ -413,6 +449,25 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
   </main>
 </div>
 <div id="tip" role="tooltip"></div>
+<dialog class="generator" id="generatorDialog" aria-labelledby="genTitle">
+  <form class="genform" id="generatorForm">
+    <h2 id="genTitle">Generate an assembly program</h2>
+    <p class="hint">Choose a pattern to create a small, valid program for the simulator. Generated code replaces the editor contents.</p>
+    <label>What should the program demonstrate?
+      <select id="genPattern">
+        <option value="mix">Mixed operations and hazards</option>
+        <option value="raw">RAW dependency chain</option>
+        <option value="ilp">Independent instructions (high ILP)</option>
+        <option value="memory">Loads, arithmetic and a stored result</option>
+        <option value="loop">A bounded counted loop</option>
+      </select>
+    </label>
+    <label>Program size <span class="hint" style="font-weight:400">Approximate number of assembly instructions</span>
+      <input id="genSize" type="number" min="6" max="24" value="12">
+    </label>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" type="button" id="genCancel">Cancel</button><button class="btn primary" type="submit">Create program</button></div>
+  </form>
+</dialog>
 
 <script>
 /* ================= SAMPLE PROGRAMS ================= */
@@ -544,7 +599,7 @@ function execute(prog){
     if(I.op==='HALT') break;
     pc=taken?I.target:pc+1;
   }
-  return {trace:tr,trunc};
+  return {trace:tr,trunc,regs:R,mem:M};
 }
 
 /* ================= CYCLE-ACCURATE TIMING SIMULATOR =================
@@ -611,7 +666,7 @@ function simulate(prog,trace,cfg){
     /* 3. issue from the issue queue */
     let issued=0,blocker=null;
     const check=x=>{
-      for(const {r,p} of x.prod){
+      for(const {r,p} of (cfg.unsafe?[]:x.prod)){
         if(!p) continue;
         const ok=cfg.fwd?(p.exEnd!=null&&p.exEnd<cycle):(p.wb!=null&&p.wb<cycle);
         if(!ok){
@@ -619,7 +674,7 @@ function simulate(prog,trace,cfg){
           return {k:'RAW',s:`RAW ${R(r)}←${tag(p)}`,m:`${tag(x)} stalled, RAW hazard: needs ${R(r)} from ${tag(p)} ${p.I.op}; ${when}.`};
         }
       }
-      if(!cfg.rename&&x.dest){
+      if(!cfg.unsafe&&!cfg.rename&&x.dest){
         for(const y of inflight){
           if(y.seq>=x.seq) break;
           if(y.dest===x.dest) return {k:'WAW',s:`WAW ${R(x.dest)} vs ${tag(y)}`,m:`${tag(x)} stalled, WAW hazard: older ${tag(y)} also writes ${R(x.dest)} and has not written it yet. Renaming would remove this.`};
@@ -726,23 +781,77 @@ function simulate(prog,trace,cfg){
 
 /* ================= STATIC HAZARD ANALYSIS ================= */
 function staticHazards(prog){
-  const out=[],seen=new Set(); const add=h=>{const k=h.t+h.i+'-'+h.j+'-'+h.r; if(!seen.has(k)){seen.add(k);out.push(h);}};
+  const out=[],seen=new Set(),lastWriter=new Map(),readers=Array.from({length:16},()=>[]);
+  const add=h=>{const k=h.t+h.i+'-'+h.j+'-'+h.r; if(!seen.has(k)){seen.add(k);out.push(h);}};
   prog.forEach((J,j)=>{
-    J.srcs.forEach(r=>{ if(!r) return; for(let i=j-1;i>=0;i--) if(prog[i].dest===r){add({t:'RAW',i,j,r});break;} });
+    const srcs=[...new Set(J.srcs.filter(Boolean))];
+    srcs.forEach(r=>{if(lastWriter.has(r)) add({t:'RAW',i:lastWriter.get(r),j,r});});
     if(J.dest){
-      let w=-1; for(let i=j-1;i>=0;i--) if(prog[i].dest===J.dest){w=i;break;}
-      if(w>=0) add({t:'WAW',i:w,j,r:J.dest});
-      for(let i=w+1;i<j;i++) if(prog[i].srcs.includes(J.dest)) add({t:'WAR',i,j,r:J.dest});
+      if(lastWriter.has(J.dest)) add({t:'WAW',i:lastWriter.get(J.dest),j,r:J.dest});
+      readers[J.dest].forEach(i=>add({t:'WAR',i,j,r:J.dest}));
+      readers[J.dest]=[];
     }
-    if(J.kind==='B') add({t:'CTRL',i:j,j:j,r:0});
+    srcs.forEach(r=>readers[r].push(j));
+    if(J.dest) lastWriter.set(J.dest,j);
+    if(J.kind==='B'||J.kind==='J') add({t:'CTRL',i:j,j:j,r:0});
   });
   return out;
+}
+
+function unsafeDataResults(prog,s,expected){
+  const regs=Array(16).fill(0),mem=Array.from({length:64},(_,i)=>i+1);
+  const values=new Map(),stores=new Map(),pendingStores=new Map(),byIssue=new Map(),byCommit=new Map();
+  const add=(m,c,x)=>{if(!m.has(c))m.set(c,[]);m.get(c).push(x);};
+  s.all.forEach(x=>{if(x.wrong||!x.tr)return;if(x.s!=null)add(byIssue,x.s,x);if(x.wb!=null)add(byCommit,x.wb,x);});
+  const instructionErrors=[],branchDivergences=[];
+  for(let c=1;c<=s.cycles;c++){
+    (byCommit.get(c)||[]).forEach(x=>{
+      if(x.dest)regs[x.dest]=values.get(x.id)||0;
+      if(x.I.op==='SW'&&stores.has(x.id)){
+        const [a,v]=stores.get(x.id);mem[a]=v;
+        pendingStores.set(a,(pendingStores.get(a)||[]).filter(entry=>entry.id!==x.id));
+      }
+    });
+    (byIssue.get(c)||[]).forEach(x=>{
+      const I=x.I,sv=I.srcs.map(r=>r?regs[r]:0),expectedRegs=s.snaps[c].regs,producers=new Map((x.prod||[]).map(p=>[p.r,p.p]));
+      const reads=I.srcs.map((r,i)=>({register:r,actual:sv[i],expected:r&&producers.get(r)?.tr?producers.get(r).tr.result:(r?expectedRegs[r]:0)}));
+      const a=sv[0]||0,b=sv[1]||0,op=I.op,imm=I.imm;
+      let result=null,taken=false;
+      switch(op){
+        case'ADD':result=a+b;break;case'SUB':result=a-b;break;case'AND':result=a&b;break;case'OR':result=a|b;break;
+        case'XOR':result=a^b;break;case'SLT':result=a<b?1:0;break;case'ADDI':result=a+imm;break;case'SUBI':result=a-imm;break;
+        case'ANDI':result=a&imm;break;case'ORI':result=a|imm;break;case'MUL':result=Math.imul(a,b);break;
+        case'DIV':result=b===0?0:Math.trunc(a/b);break;
+        case'LW':{const address=((a+imm)%64+64)%64,pending=pendingStores.get(address)||[];result=pending.length?pending[pending.length-1].value:mem[address];break;}
+        case'SW':{
+          const address=((b+imm)%64+64)%64,expectedAddress=((((reads[1]?.expected||0)+imm)%64)+64)%64;
+          stores.set(x.id,[address,a]);
+          if(address!==expectedAddress||a!==reads[0]?.expected)instructionErrors.push({id:x.id,pc:x.pc,text:I.text,cycle:c,
+            expected:`mem[${expectedAddress}] = ${reads[0]?.expected||0}`,actual:`mem[${address}] = ${a}`,reads});
+          const pending=pendingStores.get(address)||[];pending.push({id:x.id,value:a});pendingStores.set(address,pending);
+          break;
+        }
+        case'BEQ':taken=a===b;break;case'BNE':taken=a!==b;break;case'BLT':taken=a<b;break;case'J':taken=true;break;
+      }
+      if(result!==null){
+        result|=0;values.set(x.id,result);
+        if(result!==x.tr.result)instructionErrors.push({id:x.id,pc:x.pc,text:I.text,cycle:c,expected:x.tr.result,actual:result,
+          reads});
+      }
+      if(x.cond&&taken!==x.tr.taken)branchDivergences.push({id:x.id,pc:x.pc,text:I.text,cycle:c,reference_taken:x.tr.taken,unsafe_taken:taken,reads});
+    });
+  }
+  const changed_regs=[],changed_mem=[];
+  for(let r=1;r<regs.length;r++)if(expected.regs[r]!==regs[r])changed_regs.push({register:'R'+r,expected:expected.regs[r],actual:regs[r]});
+  for(let i=0;i<mem.length;i++)if(expected.mem[i]!==mem[i])changed_mem.push({word:i,expected:expected.mem[i],actual:mem[i]});
+  return {expected_regs:expected.regs,actual_regs:regs,changed_regs,changed_mem,instruction_errors:instructionErrors,
+    branch_divergences:branchDivergences,control_flow_reference_only:true,cycles:s.cycles,complete:!s.limit};
 }
 
 /* ================= STATE ================= */
 const DEF={width:2,units:{ALU:2,MUL:1,MEM:1,BR:1},lat:{ALU:1,MUL:3,MEM:2},fwd:true,rename:false,ooo:false,pipe:false,bp:'2bit',window:8};
 let cfg=JSON.parse(JSON.stringify(DEF));
-let prog=[],trace=[],trunc=false,sim=null,cur=0,timer=null,selId=null,view='live';
+let prog=[],trace=[],trunc=false,sim=null,cur=0,timer=null,selId=null,view='live',finalState=null,errorReqN=0;
 const $=s=>document.querySelector(s);
 const chipEls=new Map();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -751,7 +860,47 @@ const pct=v=>(v*100).toFixed(0)+'%';
 
 /* ================= CONTROLS ================= */
 const sel=$('#sample'); Object.keys(SAMPLES).forEach(k=>{const o=document.createElement('option');o.textContent=k;sel.appendChild(o);});
-sel.onchange=()=>{$('#src').value=SAMPLES[sel.value]; load(); };
+const customSample=document.createElement('option');customSample.value='__generated__';customSample.textContent='Generated program';sel.appendChild(customSample);
+sel.onchange=()=>{if(SAMPLES[sel.value]){$('#src').value=SAMPLES[sel.value];load();}};
+const genDialog=$('#generatorDialog');
+$('#bGenerate').onclick=()=>genDialog.showModal();
+$('#genCancel').onclick=()=>genDialog.close();
+genDialog.addEventListener('click',e=>{if(e.target===genDialog)genDialog.close();});
+function generatedProgram(pattern,size){
+  const lines=[`; Generated ${pattern} program (${size} requested instructions)`];
+  if(pattern==='loop'){
+    const n=Math.max(2,Math.min(6,Math.floor((size-2)/3)));
+    lines.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; sum','ADDI R14, R0, 0    ; loop counter',`ADDI R15, R0, ${n}    ; loop limit`,'loop: LW R2, 0(R1)','ADD R3, R3, R2','ADDI R1, R1, 1','ADDI R14, R14, 1','BNE R14, R15, loop','SW R3, 20(R0)');
+    return lines.join('\n');
+  }
+  if(pattern==='memory'){
+    lines.push('ADDI R1, R0, 0     ; memory index','ADDI R3, R0, 0     ; accumulator');
+    const reps=Math.max(1,Math.floor((size-3)/3));
+    for(let i=0;i<reps;i++) lines.push(`LW R2, ${i}(R1)`,`ADD R3, R3, R2`,`ADDI R1, R1, 1`);
+    lines.push('SW R3, 20(R0)'); return lines.join('\n');
+  }
+  if(pattern==='raw'){
+    lines.push('ADDI R1, R0, 2','ADDI R2, R0, 1');
+    for(let i=2;i<size;i++) lines.push(`ADD R1, R1, R2${i%4===0?'    ; true dependency (RAW)':''}`);
+    return lines.join('\n');
+  }
+  if(pattern==='ilp'){
+    const ops=['ADDI','XOR','OR','AND','SLT','SUB','ADD','ORI','ANDI','SUBI','ADDI','XOR','OR','AND','SLT'];
+    for(let i=0;i<size;i++){
+      if(i<ops.length){const d=i+1,op=ops[i];lines.push(['ADDI','ORI','ANDI','SUBI'].includes(op)?`${op} R${d}, R0, ${i+1}`:`${op} R${d}, R0, R0`);}
+      else lines.push('NOP    ; independent slot (all result registers are occupied)');
+    }
+    return lines.join('\n');
+  }
+  lines.push('ADDI R1, R0, 5','ADDI R2, R0, 3');
+  const ops=['ADD R3, R1, R2','MUL R4, R3, R2','SUB R5, R4, R1','ADD R3, R5, R2','LW R6, 0(R0)','ADD R7, R6, R3','SW R7, 24(R0)','XOR R8, R5, R2','MUL R9, R8, R1','ADD R10, R9, R7'];
+  for(let i=0;i<size-2;i++) lines.push(ops[i%ops.length]);
+  return lines.join('\n');
+}
+$('#generatorForm').addEventListener('submit',e=>{
+  e.preventDefault(); const pattern=$('#genPattern').value,size=clamp(parseInt($('#genSize').value,10)||12,6,24);
+  $('#genSize').value=size; $('#src').value=generatedProgram(pattern,size); sel.value='__generated__'; genDialog.close(); load();
+});
 $('#bRun').onclick=()=>load();
 $('#src').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();load();}});
 document.querySelectorAll('#width button').forEach(b=>b.onclick=()=>{cfg.width=+b.dataset.w; syncControls(); rerun();});
@@ -760,6 +909,11 @@ TYPES.forEach(t=>{ $('#n'+t).onchange=e=>{cfg.units[t]=clamp(+e.target.value,1,+
 $('#win').onchange=e=>{cfg.window=clamp(+e.target.value,2,32);syncControls();rerun();};
 [['oFwd','fwd'],['oRen','rename'],['oOoo','ooo'],['oPipe','pipe']].forEach(([id,k])=>$('#'+id).onchange=e=>{cfg[k]=e.target.checked;rerun();});
 $('#oBp').onchange=e=>{cfg.bp=e.target.value;rerun();};
+$('#oErr').onchange=()=>{
+  $('#errorPanel').hidden=!$('#oErr').checked;
+  if($('#oErr').checked){document.querySelector('.tabs button[data-v="hazards"]').click();loadErrorMode();}
+  else errorReqN++;
+};
 $('#pNone').onclick=()=>{Object.assign(cfg,{fwd:false,rename:false,ooo:false,pipe:false,bp:'stall'});syncControls();rerun();};
 $('#pAll').onclick=()=>{Object.assign(cfg,{fwd:true,rename:true,ooo:true,pipe:true,bp:'2bit'});syncControls();rerun();};
 function clamp(v,a,b){return isNaN(v)?a:Math.max(a,Math.min(b,v));}
@@ -808,7 +962,7 @@ async function detectBackend(){
   setEngine(); if(API!==null) loadExperiments();
 }
 function hydrate(d){
-  prog=d.prog; trace=d.trace; trunc=d.trunc; cmp=d.compare||null;
+  prog=d.prog; trace=d.trace; trunc=d.trunc; finalState=d.final; cmp=d.compare||null;
   const s=d.sim;
   s.all.forEach(x=>{x.I=prog[x.pc]; x.seq=x.id; if(x.prod) x.prod.forEach(p=>p.p=p.p==null?null:s.all[p.p]);});
   return s;
@@ -831,18 +985,27 @@ $('#bSave').onclick=async()=>{
   if(r.ok){$('#expName').value=''; loadExperiments();}
 };
 $('#bCsv').onclick=async()=>{
-  const r=await post('/api/report',{source:$('#src').value,config:cfg}); if(!r.ok) return;
-  const a=document.createElement('a'); a.href=URL.createObjectURL(await r.blob()); a.download='simulation-report.csv'; a.click(); URL.revokeObjectURL(a.href);
+  try{
+    let blob;
+    if(API!==null){const r=await post('/api/report',{source:$('#src').value,config:cfg});if(!r.ok)throw new Error('The backend could not create this report.');blob=await r.blob();}
+    else blob=new Blob(['\ufeff'+localReportCSV()],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='simulation-report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }catch(e){$('#err').hidden=false;$('#err').textContent=e.message||'Could not create the report.';}
 };
 
 async function load(){
   pause();
   if(API!==null){ selId=null; await rerun(true); return; }
   const r=parse($('#src').value); const e=$('#err');
-  if(r.errs.length){e.hidden=false;e.textContent=r.errs.join('\n');return;}
-  prog=r.prog; const ex=execute(prog); trace=ex.trace; trunc=ex.trunc;
-  e.hidden=!trunc; e.textContent=trunc?'The program ran for 400 instructions without finishing, so the simulation stops there. Check your loop condition.':'';
+  if(r.errs.length){e.hidden=false;e.textContent=r.errs.join('\n');$('#errorPanel').hidden=true;errorReqN++;return;}
+  prog=r.prog; const ex=execute(prog); trace=ex.trace; trunc=ex.trunc; finalState={regs:ex.regs,mem:ex.mem};
   selId=null; buildBoard(); rerun(true);
+}
+function showRunWarnings(el){
+  const messages=[];
+  if(trunc) messages.push('The program reached the 400-instruction trace limit; results describe a partial execution. Check the loop condition.');
+  if(sim&&sim.limit) messages.push('The scheduler reached the 4,000-cycle limit; results describe an incomplete run.');
+  el.hidden=messages.length===0; el.textContent=messages.join(' ');
 }
 async function rerun(fresh){
   const keep=fresh?0:cur;
@@ -851,13 +1014,14 @@ async function rerun(fresh){
     try{ r=await post('/api/simulate',{source:$('#src').value,config:cfg}); d=await r.json(); }
     catch(err){ if(n!==reqN) return; API=null; cmp=null; setEngine(); return load(); }   // backend went away: use the browser engine
     if(n!==reqN) return;
-    if(!r.ok){e.hidden=false; e.textContent=apiErrors(d).join('\n'); return;}
+    if(!r.ok){e.hidden=false; e.textContent=apiErrors(d).join('\n'); $('#errorPanel').hidden=true; errorReqN++; return;}
     sim=hydrate(d);
-    e.hidden=!trunc; e.textContent=trunc?'The program ran for 400 instructions without finishing, so the simulation stops there. Check your loop condition.':'';
   }else{
     if(!prog.length) return;
     sim=simulate(prog,trace,cfg);
   }
+  showRunWarnings($('#err'));
+  if($('#oErr').checked) loadErrorMode(); else $('#errorPanel').hidden=true;
   chipEls.forEach(el=>el.remove()); chipEls.clear(); buildBoard();
   $('#scrub').max=sim.cycles; $('#cTot').textContent=sim.cycles;
   buildTiming(); renderHazards(); renderPerf();
@@ -868,6 +1032,38 @@ function go(c,animate){
   $('#cNow').textContent=c; $('#scrub').value=c;
   renderLive(sim.snaps[c],animate&&c===prev+1&&!reduce&&view==='live');
   markTiming();
+}
+async function loadErrorMode(){
+  const panel=$('#errorPanel'),out=$('#errorResults'),request=++errorReqN;
+  panel.hidden=false;
+  if(!sim||!finalState){out.innerHTML='<p class="hint">Run a valid program first.</p>';return;}
+  out.innerHTML='<p class="hint">Running the data-hazard-disabled comparison…</p>';
+  let result;
+  if(API!==null){
+    try{
+      const r=await post('/api/error-mode',{source:$('#src').value,config:cfg}),d=await r.json();
+      if(request!==errorReqN||!$('#oErr').checked)return;
+      if(!r.ok) throw new Error(apiErrors(d).join('\n'));
+      result=d.result;
+    }catch(e){
+      if(request!==errorReqN)return;
+      out.innerHTML=`<p class="err">${esc(e.message||'Error-mode request failed.')}</p>`;return;
+    }
+  }else{
+    const unsafeCfg=JSON.parse(JSON.stringify(cfg)); unsafeCfg.unsafe=true;
+    const unsafeSim=simulate(prog,trace,unsafeCfg);
+    result=unsafeDataResults(prog,unsafeSim,finalState);
+  }
+  if(request!==errorReqN||!$('#oErr').checked)return;
+  const notes=[];
+  if(trunc) notes.push('The architectural reference trace is truncated at 400 dynamic instructions.');
+  if(!result.complete) notes.push('The unsafe schedule reached the 4,000-cycle limit.');
+  if(result.branch_divergences.length) notes.push('At least one branch reads a different value. The comparison holds the control-flow path to the reference run, so later instructions are not re-fetched from the altered branch outcome.');
+  const regs=result.changed_regs.length?`<h3>Changed registers</h3><table class="cmp"><thead><tr><th>Register</th><th>Expected</th><th>Unsafe</th></tr></thead><tbody>${result.changed_regs.map(x=>`<tr><td>${x.register}</td><td>${x.expected}</td><td>${x.actual}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">No final register values changed in this run.</p>';
+  const memory=result.changed_mem.length?`<h3 style="margin-top:12px">Changed memory words</h3><table class="cmp"><thead><tr><th>Word</th><th>Expected</th><th>Unsafe</th></tr></thead><tbody>${result.changed_mem.slice(0,40).map(x=>`<tr><td>${x.word}</td><td>${x.expected}</td><td>${x.actual}</td></tr>`).join('')}</tbody></table>`:'';
+  const errors=result.instruction_errors.length?`<h3 style="margin-top:12px">Incorrect instruction results</h3><div class="tblwrap"><table class="hz"><thead><tr><th>Cycle</th><th>Dynamic instruction</th><th>Expected</th><th>Unsafe</th><th>Values read</th></tr></thead><tbody>${result.instruction_errors.slice(0,80).map(x=>`<tr><td>${x.cycle}</td><td class="mono">#${x.id+1} · I${x.pc+1} ${esc(x.text)}</td><td>${x.expected}</td><td>${x.actual}</td><td>${x.reads.map(r=>`R${r.register}=${r.actual}${r.actual!==r.expected?` (expected ${r.expected})`:''}`).join(', ')}</td></tr>`).join('')}</tbody></table></div>${result.instruction_errors.length>80?`<p class="hint">Showing 80 of ${result.instruction_errors.length} incorrect results.</p>`:''}`:'<p class="hint">No individual instruction result differed from the reference run.</p>';
+  const branch=result.branch_divergences.length?`<p class="err">Branch value differences: ${result.branch_divergences.map(x=>`#${x.id+1} I${x.pc+1} at cycle ${x.cycle} would be ${x.unsafe_taken?'taken':'not taken'} instead of ${x.reference_taken?'taken':'not taken'} (reads ${x.reads.map(r=>`R${r.register}=${r.actual}, expected ${r.expected}`).join(', ')})`).join('; ')}</p>`:'';
+  out.innerHTML=`${notes.map(x=>`<p class="hint">${esc(x)}</p>`).join('')}${branch}${regs}${memory}<p class="hint" style="margin-top:12px">Reference: ${sim.cycles} cycles. Data-hazard-disabled schedule: ${result.cycles} cycles.</p>${errors}`;
 }
 
 /* ================= LIVE BOARD ================= */
@@ -1032,19 +1228,27 @@ function markTiming(){
 
 /* ================= HAZARDS VIEW ================= */
 function renderHazards(){
-  const hz=staticHazards(prog); const n=prog.length, RH=26, top=14, textX=150, rightX=400, W=600;
-  const H=top*2+n*RH; const y=i=>top+i*RH+RH/2;
-  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dependency arcs between instructions">`;
-  prog.forEach((I,i)=>{svg+=`<text x="${textX-8}" y="${y(i)+4}" text-anchor="end" class="m">I${i+1}</text><text x="${textX}" y="${y(i)+4}">${esc(I.text)}</text>`;});
+  const hz=staticHazards(prog), edges=hz.filter(h=>h.t!=='CTRL');
+  const n=prog.length, RH=34, top=16, codeX=174, pad=12, rowH=25;
+  const y=i=>top+i*RH+RH/2;
+  const maxChars=Math.max(12,...prog.map(I=>I.text.length));
+  const rightX=codeX+maxChars*7.9+pad;
+  const leftCount=edges.filter(h=>h.t!=='RAW').length, rightCount=edges.filter(h=>h.t==='RAW').length;
+  const leftSpan=Math.min(150,48+Math.max(0,leftCount-1)*12), rightSpan=Math.min(150,48+Math.max(0,rightCount-1)*12);
+  const leftX=codeX-12, H=top*2+n*RH+4, W=Math.max(560,rightX+rightSpan+34);
   const sty={RAW:['var(--raw)',''],WAR:['var(--war)','6 4'],WAW:['var(--waw)','2 3']};
-  hz.filter(h=>h.t!=='CTRL').forEach(h=>{
-    const [col,dash]=sty[h.t]; const d=Math.min(110,22+(h.j-h.i)*16);
-    const x0=h.t==='RAW'?rightX:textX-34, sgn=h.t==='RAW'?1:-1, xm=x0+sgn*d;
-    const y1=y(h.i)-3, y2=y(h.j)+3;
-    svg+=`<path d="M${x0} ${y1} C ${xm} ${y1}, ${xm} ${y2}, ${x0+sgn*4} ${y2}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}" marker-end="url(#ar-${h.t})"/>`;
-    svg+=`<text x="${x0+sgn*(d*.75)}" y="${(y1+y2)/2+4}" text-anchor="middle" style="fill:${col};font-size:10px;font-weight:700">R${h.r}</text>`;
+  const lanes={RAW:0,WAR:0,WAW:0};
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Instruction dependency graph"><title>Instruction dependencies</title><desc>Each row is an instruction. Arrows point from the producing or reading instruction to the dependent instruction.</desc>`;
+  prog.forEach((I,i)=>{svg+=`<rect class="dep-row" x="${leftX}" y="${y(i)-rowH/2}" width="${rightX-leftX+12}" height="${rowH}" rx="5"/>`;});
+  edges.forEach(h=>{
+    const [col,dash]=sty[h.t], lane=lanes[h.t]++, raw=h.t==='RAW', sgn=raw?1:-1;
+    const x0=raw?rightX:leftX, bend=Math.min(150,48+lane*12), x1=x0+sgn*bend;
+    const y1=y(h.i), y2=y(h.j), labelX=x0+sgn*(bend*.72), labelY=(y1+y2)/2;
+    svg+=`<path class="dep-edge" d="M${x0} ${y1} C ${x1} ${y1}, ${x1} ${y2}, ${x0} ${y2}" stroke="${col}" stroke-dasharray="${dash}" marker-end="url(#ar-${h.t})"/>`;
+    svg+=`<rect class="dep-label-bg" x="${labelX-13}" y="${labelY-8}" width="26" height="16" rx="7" stroke="${col}"/><text x="${labelX}" y="${labelY+3.5}" text-anchor="middle" style="fill:${col};font-size:9px;font-weight:700">R${esc(h.r)}</text>`;
   });
-  svg+=`<defs>${Object.entries(sty).map(([k,[c]])=>`<marker id="ar-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')}</defs></svg>`;
+  prog.forEach((I,i)=>{svg+=`<text x="${codeX-22}" y="${y(i)+4}" text-anchor="end" class="m">I${i+1}</text><text x="${codeX}" y="${y(i)+4}" class="dep-code">${esc(I.text)}</text>`;});
+  svg+=`<defs>${Object.entries(sty).map(([k,[c]])=>`<marker id="ar-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')}</defs></svg>`;
   $('#arcs').innerHTML=svg;
 
   // hazard table
@@ -1053,15 +1257,16 @@ function renderHazards(){
     RAW:()=>cfg.fwd?['y','Forwarding on: result is passed straight from EX, so the wait is only the producer\'s latency.']:['n','No forwarding: the consumer waits until write-back. Turn on forwarding.'],
     WAR:()=>cfg.rename?['y','Removed by register renaming.']:(cfg.ooo?['n','Can stall with out-of-order issue. Turn on renaming.']:['y','Harmless with in-order issue: reads happen in program order.']),
     WAW:()=>cfg.rename?['y','Removed by register renaming.']:['n','Later write stalls until the earlier write finishes. Turn on renaming.'],
-    CTRL:()=>cfg.bp==='stall'?['n','Fetch stops until the branch resolves. Try branch prediction.']:['y',`${cfg.bp==='2bit'?'2-bit dynamic':'Static not-taken'} prediction keeps fetching. Wrong guesses are flushed.`]
+    CTRL:h=>prog[h.i].kind==='J'?['y','The jump target is known during fetch; branch prediction does not apply to J.']:cfg.bp==='stall'?['n','Fetch stops until the conditional branch resolves. Try branch prediction.']:['y',`${cfg.bp==='2bit'?'2-bit dynamic':'Static not-taken'} prediction keeps fetching. Wrong guesses are flushed.`]
   };
   const what={RAW:h=>`I${h.j+1} reads R${h.r}, which I${h.i+1} writes. It must wait for the value (true dependency).`,
     WAR:h=>`I${h.j+1} writes R${h.r}, which earlier I${h.i+1} still reads. Must not overwrite it too early.`,
     WAW:h=>`I${h.i+1} and I${h.j+1} both write R${h.r}. The final value must come from I${h.j+1}.`,
-    CTRL:h=>`Next instruction after I${h.i+1} is unknown until the branch is evaluated.`};
-  hz.forEach(h=>{const [ok,t]=fx[h.t](); rows.push(`<tr><td><span class="ty ${h.t}">${h.t==='CTRL'?'CONTROL':h.t}</span></td><td class="mono">${h.t==='CTRL'?`I${h.i+1} ${esc(prog[h.i].op)}`:`I${h.i+1} → I${h.j+1}`}</td><td class="mono">${h.r?'R'+h.r:''}</td><td>${what[h.t](h)}</td><td><span class="fix ${ok}">${ok==='y'?'handled':'causes stalls'}</span><div class="hint">${t}</div></td></tr>`);});
+    CTRL:h=>prog[h.i].kind==='J'?`J changes control flow to its target; the next sequential instruction is skipped.`:`Next instruction after I${h.i+1} is unknown until the branch is evaluated.`};
+  hz.forEach(h=>{const [ok,t]=fx[h.t](h); rows.push(`<tr><td><span class="ty ${h.t}">${h.t==='CTRL'?'CONTROL':h.t}</span></td><td class="mono">${h.t==='CTRL'?`I${h.i+1} ${esc(prog[h.i].op)}`:`I${h.i+1} → I${h.j+1}`}</td><td class="mono">${h.r?'R'+h.r:''}</td><td>${what[h.t](h)}</td><td><span class="fix ${ok}">${ok==='y'?'handled':'causes stalls'}</span><div class="hint">${t}</div></td></tr>`);});
   TYPES.forEach(t=>{const n=sim.stByType[t]; if(n) rows.push(`<tr><td><span class="ty STRUCT">STRUCTURAL</span></td><td class="mono">${UNAME[t]} unit</td><td></td><td>Instructions waited ${n} slot-cycle${n>1?'s':''} because all ${cfg.units[t]} ${UNAME[t]} unit${cfg.units[t]>1?'s were':' was'} busy.</td><td><span class="fix n">causes stalls</span><div class="hint">Add a ${UNAME[t]} unit${cfg.pipe||t==='ALU'||t==='BR'?'':' or turn on pipelined units'}.</div></td></tr>`);});
   $('#hzTable').innerHTML=`<thead><tr><th>Type</th><th>Between</th><th>Reg</th><th>What happens</th><th>Status now</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="5">No hazards in this program.</td></tr>'}</tbody>`;
+  renderDiagnosis();
 
   // stall bars
   const S=sim.st, items=[['RAW (true data dependency)',S.RAW],['WAR (false dependency)',S.WAR],['WAW (false dependency)',S.WAW],['Structural (unit busy)',S.STRUCT],['Control (fetch waits for branch)',S.CTRL],['Flushed (mispredicted branch)',sim.flushedTotal],['In-order issue blocking',S.ORDER],['Issue width used up',S.WIDTH],['Memory ordering',S.MEMORD],['Issue queue full',S.FULL]];
@@ -1080,21 +1285,115 @@ function renderHazards(){
   $('#sols').innerHTML=sol.map(([t,on,p])=>`<div class="sol"><h3>${t}<span class="st ${on?'on':'off'}">${on?'ON':'OFF'}</span></h3><p>${p}</p></div>`).join('');
 }
 
+function renderDiagnosis(){
+  const grouped=new Map();
+  sim.snaps.slice(1).forEach(s=>{
+    Object.entries(s.reasons||{}).forEach(([rawId,r])=>{
+      if(r.k==='ROB') return;
+      const id=+rawId, key=`${id}:${r.k}:${r.m}`;
+      const entry=grouped.get(key)||{id,k:r.k,message:r.m,first:s.c,count:0};
+      entry.count++; grouped.set(key,entry);
+    });
+    if((s.ev||[]).some(e=>e.k==='stall'&&e.m.startsWith('Fetch stalled:'))){
+      const key=`fetch:${s.c}`;
+      grouped.set(key,{id:null,k:'CTRL',message:(s.ev||[]).find(e=>e.k==='stall'&&e.m.startsWith('Fetch stalled:')).m,first:s.c,count:1});
+    }
+  });
+  const events=[...grouped.values()].sort((a,b)=>a.first-b.first||((a.id??-1)-(b.id??-1)));
+  const shown=events.slice(0,100);
+  $('#diagTable').innerHTML=`<thead><tr><th>Type</th><th>Dynamic instruction</th><th>First cycle</th><th>Waiting cycles</th><th>Observed reason</th></tr></thead><tbody>${shown.map(e=>{
+    const x=e.id==null?null:sim.all[e.id];
+    return `<tr><td>${esc(e.k)}</td><td class="mono">${x?`#${e.id+1} · I${x.pc+1} ${esc(x.I.text)}`:'Fetch'}</td><td>${e.first}</td><td>${e.count}</td><td>${esc(e.message)}</td></tr>`;
+  }).join('')||'<tr><td colspan="5">No instruction or fetch stalls occurred in this run.</td></tr>'}${events.length>shown.length?`<tr><td colspan="5">Showing first 100 of ${events.length} distinct stall entries.</td></tr>`:''}</tbody>`;
+
+  const fixes=[];
+  if(sim.limit||trunc){$('#fixSuggestions').innerHTML='<p class="hint">Fix comparisons are hidden because the current run is incomplete.</p>';return;}
+  if(!cfg.fwd&&sim.st.RAW) fixes.push({name:'Enable data forwarding',over:{fwd:true}});
+  if(!cfg.rename&&(sim.st.WAR+sim.st.WAW)) fixes.push({name:'Enable register renaming',over:{rename:true}});
+  if(!cfg.ooo&&sim.st.ORDER) fixes.push({name:'Enable out-of-order issue',over:{ooo:true}});
+  if(!cfg.pipe&&sim.st.STRUCT) fixes.push({name:'Pipeline multi-cycle units',over:{pipe:true}});
+  if(cfg.bp==='stall'&&sim.st.CTRL) fixes.push({name:'Use the 2-bit branch predictor',over:{bp:'2bit'}});
+  TYPES.forEach(t=>{if(sim.stByType[t]&&cfg.units[t]<4) fixes.push({name:`Add one ${UNAME[t]} unit`,over:{units:{[t]:cfg.units[t]+1}}});});
+  const measured=fixes.map(f=>{const cycles=runWith(f.over).cycles;return {...f,cycles,saved:sim.cycles-cycles};});
+  measured.sort((a,b)=>b.saved-a.saved||a.name.localeCompare(b.name));
+  const winners=measured.filter(f=>f.saved>0);
+  $('#fixSuggestions').innerHTML=winners.length?winners.map((f,i)=>`<div class="row" style="justify-content:space-between;gap:8px;margin:6px 0"><span>${i+1}. ${esc(f.name)}: <b>${f.saved} cycle${f.saved===1?'':'s'} saved</b> (${f.cycles} total)</span><button class="btn" data-diag-fix="${i}">Apply setting</button></div>`).join(''):'<p class="hint">No tested hardware setting reduced the total cycle count for this run.</p>';
+  winners.forEach((f,i)=>$('#fixSuggestions').querySelector(`[data-diag-fix="${i}"]`).onclick=()=>{
+    if(f.over.units) Object.assign(cfg.units,f.over.units);
+    Object.entries(f.over).forEach(([k,v])=>{if(k!=='units') cfg[k]=v;});
+    syncControls(); rerun();
+  });
+}
+
 /* ================= PERFORMANCE VIEW ================= */
-function runWith(over){return simulate(prog,trace,Object.assign(JSON.parse(JSON.stringify(cfg)),over));}
+function runWith(over){
+  const c=JSON.parse(JSON.stringify(cfg));
+  Object.entries(over||{}).forEach(([k,v])=>{
+    if(v&&typeof v==='object'&&!Array.isArray(v)) Object.assign(c[k],v); else c[k]=v;
+  });
+  return simulate(prog,trace,c);
+}
+function nonPipelinedCycles(){
+  return trace.reduce((n,t)=>{const I=prog[t.pc];return n+3+(I.type==='BR'?1:cfg.lat[I.type]);},0);
+}
+function csvText(rows){return rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');}
+function localReportCSV(){
+  const nonpipe=nonPipelinedCycles(),rows=[['Superscalar simulator run report',new Date().toISOString()],['Completion',trunc?'Partial: 400-instruction trace limit':sim.limit?'Partial: 4,000-cycle scheduler limit':'Complete'],['Hardware configuration',JSON.stringify(cfg)],[],['Metric','Value'],['Total cycles',sim.cycles],['Instructions committed',sim.committed],['CPI',sim.cycles/Math.max(1,sim.committed)],['IPC',sim.ipc],['Non-pipelined cycles',nonpipe],['Speedup vs non-pipelined',nonpipe/Math.max(1,sim.cycles)],['Unit utilization',sim.util],['Issue slot use',sim.issueUtil],['Trace truncated',trunc?'yes':'no'],['Cycle limit reached',sim.limit?'yes':'no'],[],['Stall reason','Instruction-cycle slots']];
+  Object.entries(sim.st).forEach(([k,v])=>rows.push([k,v]));
+  rows.push([],['Issue width','Cycles','IPC','CPI','Speedup vs 1-issue','Speedup vs non-pipelined','Unit utilization','Issue slot use']);
+  const widths=[1,2,4,8].map(w=>({w,r:runWith({width:w})})),base=widths[0].r.cycles;
+  widths.forEach(({w,r})=>rows.push([w,r.cycles,r.ipc,r.cycles/Math.max(1,r.committed),base/Math.max(1,r.cycles),nonpipe/Math.max(1,r.cycles),r.util,r.issueUtil]));
+  rows.push([],['Dynamic instruction','PC','Instruction','Unit','Fetch cycle','Issue cycle','EX end cycle','Commit cycle','Flushed cycle']);
+  sim.all.forEach(x=>rows.push([`#${x.id+1}`,`I${x.pc+1}`,x.I.text,x.unit||UNAME[x.type],x.ifC,x.s,x.exEnd,x.wb,x.flushC]));
+  return csvText(rows);
+}
+function configForAB(name){
+  const c=JSON.parse(JSON.stringify(cfg));
+  if(name==='scalar'){c.width=1;c.units={ALU:1,MUL:1,MEM:1,BR:1};c.fwd=false;c.rename=false;c.ooo=false;c.pipe=false;c.bp='stall';}
+  else if(name==='wide'){c.width=4;c.units={ALU:2,MUL:2,MEM:2,BR:1};c.fwd=true;c.rename=true;c.ooo=true;c.pipe=true;c.bp='2bit';}
+  else if(name==='eight')c.width=8;
+  return c;
+}
+async function runABSetup(source,c){
+  if(API!==null){
+    const r=await post('/api/simulate',{source,config:c,compare:false,snapshots:false}),d=await r.json();
+    if(!r.ok)throw new Error(apiErrors(d).join('\n'));
+    return {r:d.sim,prog:d.prog,trace:d.trace,trunc:d.trunc};
+  }
+  const p=parse(source);if(p.errs.length)throw new Error(p.errs.join('\n'));
+  const ex=execute(p.prog);return {r:simulate(p.prog,ex.trace,c),prog:p.prog,trace:ex.trace,trunc:ex.trunc};
+}
+function runABBaseline(result,c){return result.trace.reduce((n,t)=>{const I=result.prog[t.pc];return n+3+(I.type==='BR'?1:c.lat[I.type]);},0);}
+$('#bAB').onclick=async()=>{
+  const btn=$('#bAB'),out=$('#abResults'),source=$('#src').value;
+  btn.disabled=true;out.innerHTML='<p class="hint">Running both configurations on the same program…</p>';
+  try{
+    const ca=configForAB($('#abA').value),cb=configForAB($('#abB').value);
+    const [a,b]=await Promise.all([runABSetup(source,ca),runABSetup(source,cb)]);
+    const speed=a.r.cycles/Math.max(1,b.r.cycles),delta=(a.r.cycles-b.r.cycles)/Math.max(1,a.r.cycles)*100;
+    const data=[['Setup A',$('#abA').selectedOptions[0].textContent,a,ca],['Setup B',$('#abB').selectedOptions[0].textContent,b,cb]];
+    out.innerHTML=`<div class="hint">${delta>=0?'B used '+Math.abs(delta).toFixed(1)+'% fewer cycles than A.':'B used '+Math.abs(delta).toFixed(1)+'% more cycles than A.'} Speedup B vs A: <b>${speed.toFixed(2)}×</b>. Both rows use the same source and reference instruction path.${a.trunc||b.trunc||a.r.limit||b.r.limit?' One or both runs are partial; treat the comparison as incomplete.':''}</div><div class="tblwrap"><table class="cmp"><thead><tr><th>Setup</th><th>Cycles</th><th>IPC</th><th>Unit utilization</th><th>Issue slot use</th><th>Speedup vs non-pipelined</th></tr></thead><tbody>${data.map(([label,name,q,c])=>{const np=runABBaseline(q,c);return `<tr><td>${label}: ${esc(name)}</td><td>${q.r.cycles}</td><td>${q.r.ipc.toFixed(3)}</td><td>${pct(q.r.util)}</td><td>${pct(q.r.issueUtil)}</td><td>${(np/Math.max(1,q.r.cycles)).toFixed(2)}×</td></tr>`;}).join('')}</tbody></table></div>`;
+  }catch(e){out.innerHTML=`<p class="err">${esc(e.message||'The comparison failed.')}</p>`;}
+  finally{btn.disabled=false;}
+};
 function renderPerf(){
+  const nonpipe=cmp?cmp.nonpipelined:{cycles:nonPipelinedCycles(),instructions:trace.length};
   const widths=cmp?cmp.widths:[1,2,4,8].map(w=>({w,r:runWith({width:w})}));
   const base=widths[0].r.cycles;
+  widths.forEach(x=>{x.speedup=base/x.r.cycles;x.speedup_vs_nonpipelined=nonpipe.cycles/x.r.cycles;x.efficiency=x.speedup/x.w;});
   const me=sim, sp=base/me.cycles;
   const brAcc=me.branches?(1-me.mispred/me.branches):null;
   $('#perfStats').innerHTML=[
-    ['Total cycles',me.cycles],['Instructions',me.committed],['Throughput (IPC)',me.ipc.toFixed(2)],
-    ['Speedup vs 1-issue',sp.toFixed(2)+'×'],['Unit utilization',pct(me.util)],['Issue slot use',pct(me.issueUtil)],
+    ['Total cycles',me.cycles],['Instructions',me.committed],['CPI', (me.cycles/Math.max(1,me.committed)).toFixed(2)],['Throughput (IPC)',me.ipc.toFixed(2)],
+    ['Speedup vs 1-issue',sp.toFixed(2)+'×'],['Non-pipelined cycles',nonpipe.cycles],
+    ['Speedup vs non-pipelined',(nonpipe.cycles/me.cycles).toFixed(2)+'×'],
+    ['Unit utilization',pct(me.util)],['Issue slot use',pct(me.issueUtil)],
     ['Branch accuracy',brAcc==null?'n/a':pct(brAcc)]
   ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
-  bars($('#wBars'),widths.map(({w,r})=>({l:`${w}-issue${w===1?' (scalar)':''}`,v:r.cycles,vl:`${r.cycles} cyc · ${(base/r.cycles).toFixed(2)}×`,cur:w===cfg.width,tip:`${w}-issue: ${r.cycles} cycles, IPC ${r.ipc.toFixed(2)}, speedup ${(base/r.cycles).toFixed(2)}×`})));
-  $('#wTable').innerHTML=`<thead><tr><th>Issue width</th><th>Cycles</th><th>IPC</th><th>Speedup</th><th>Ideal</th><th>Unit util.</th><th>Issue slot use</th></tr></thead><tbody>`+
-    widths.map(({w,r})=>`<tr class="${w===cfg.width?'cur':''}"><td>${w}</td><td>${r.cycles}</td><td>${r.ipc.toFixed(2)}</td><td>${(base/r.cycles).toFixed(2)}×</td><td>${w}×</td><td>${pct(r.util)}</td><td>${pct(r.issueUtil)}</td></tr>`).join('')+'</tbody>';
+  bars($('#wBars'),[{l:'Non-pipelined',v:nonpipe.cycles,vl:`${nonpipe.cycles} cyc · 1.00×`,tip:`Non-pipelined: ${nonpipe.cycles} cycles`},...widths.map(({w,r})=>({l:`${w}-issue${w===1?' (scalar)':''}`,v:r.cycles,vl:`${r.cycles} cyc · ${(base/r.cycles).toFixed(2)}×`,cur:w===cfg.width,tip:`${w}-issue: ${r.cycles} cycles, IPC ${r.ipc.toFixed(2)}, speedup ${(base/r.cycles).toFixed(2)}×`}))]);
+  $('#wTable').innerHTML=`<thead><tr><th>Issue width</th><th>Cycles</th><th>CPI</th><th>IPC</th><th>Speedup vs 1-issue</th><th>Speedup vs non-pipelined</th><th>Width efficiency</th><th>Unit util.</th><th>Issue slot use</th></tr></thead><tbody>`+
+    `<tr><td>None</td><td>${nonpipe.cycles}</td><td>${(nonpipe.cycles/nonpipe.instructions).toFixed(2)}</td><td>${(nonpipe.instructions/nonpipe.cycles).toFixed(2)}</td><td>—</td><td>1.00×</td><td>—</td><td>—</td><td>—</td></tr>`+
+    widths.map(({w,r,speedup_vs_nonpipelined,efficiency})=>`<tr class="${w===cfg.width?'cur':''}"><td>${w}</td><td>${r.cycles}</td><td>${(r.cycles/Math.max(1,r.committed)).toFixed(2)}</td><td>${r.ipc.toFixed(2)}</td><td>${(base/r.cycles).toFixed(2)}×</td><td>${speedup_vs_nonpipelined.toFixed(2)}×</td><td>${pct(efficiency)}</td><td>${pct(r.util)}</td><td>${pct(r.issueUtil)}</td></tr>`).join('')+'</tbody>';
   const none={fwd:false,rename:false,ooo:false,pipe:false,bp:'stall'};
   const hasBr=prog.some(I=>I.kind==='B');
   const solCfgs=[['No solutions (stall only)',none],['+ Forwarding',{...none,fwd:true}],['+ Renaming',{...none,rename:true}],['+ Out-of-order',{...none,ooo:true}],['+ Pipelined units',{...none,pipe:true}]];
@@ -1112,6 +1411,26 @@ function renderPerf(){
     (causes[0][1]?`In the current setup the biggest limit is <b>${causes[0][0]}</b> (${causes[0][1]} stall slots). `:'This program has almost no hazards, so it scales well with issue width. ')+
     `Turning on every hazard solution cuts the run from <b>${nn.cycles}</b> to <b>${all.cycles}</b> cycles at ${cfg.width}-issue. `+
     `Extra issue width only helps when the program has independent instructions (instruction-level parallelism) and the hardware has enough units to run them.`;
+  renderILP();
+}
+function renderILP(){
+  const maxRows=100,rows=[];
+  for(let c=1;c<sim.snaps.length;c++){
+    const snap=sim.snaps[c],issued=sim.all.filter(x=>x.s===c),wait=[];
+    Object.entries(snap.reasons||{}).forEach(([id,r])=>{
+      if(!['RAW','WAR','WAW','STRUCT','MEMORD','ORDER','WIDTH','FULL'].includes(r.k))return;
+      const x=sim.all[+id];if(!x||x.s!=null) return;
+      wait.push(`<span class="mono">#${x.id+1} I${x.pc+1} ${esc(x.I.text)}</span> — ${esc(r.m)}`);
+    });
+    const fetch=(snap.ev||[]).filter(e=>e.k==='stall'&&e.m.startsWith('Fetch stalled:')).map(e=>esc(e.m));
+    if(!issued.length&&!wait.length&&!fetch.length)continue;
+    const together=issued.length?issued.map(x=>`<span class="mono">#${x.id+1} I${x.pc+1} ${esc(x.I.text)}</span> <span class="hint">(${esc(x.unit||UNAME[x.type])}${x.flushC!=null?' · later flushed':''})</span>`).join('<br>'):'No instruction issued';
+    let constraint=wait.concat(fetch).join('<br>');
+    if(!constraint)constraint=issued.length>=cfg.width?'Issue width was fully used.':'No additional blocked instruction was present in the issue queue.';
+    rows.push(`<tr><td>${c}</td><td>${together}</td><td>${issued.length}/${cfg.width}</td><td>${constraint}</td></tr>`);
+  }
+  const shown=rows.slice(0,maxRows);
+  $('#ilpTable').innerHTML=`<thead><tr><th>Cycle</th><th>Issued together</th><th>Slots used</th><th>Observed blockers / available capacity</th></tr></thead><tbody>${shown.join('')||'<tr><td colspan="4">No issue cycles were recorded.</td></tr>'}${rows.length>maxRows?`<tr><td colspan="4">Showing ${maxRows} of ${rows.length} issue or blocked cycles.</td></tr>`:''}</tbody>`;
 }
 function bars(el,items,fixedMax){
   const mx=fixedMax||Math.max(1,...items.map(i=>i.v));

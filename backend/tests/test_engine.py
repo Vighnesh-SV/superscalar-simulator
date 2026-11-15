@@ -33,6 +33,14 @@ def test_static_hazards():
     assert ('WAR', 1, 3) in kinds          # I4 overwrites R1 that I2 reads
 
 
+def test_static_hazards_include_jumps_and_preserve_read_write_order():
+    p = parse('ADD R1, R2, R3\nADD R1, R1, R4\nJ done\nADD R5, R1, R6\ndone: HALT')['prog']
+    h = static_hazards(p)
+    assert ('RAW', 0, 1) in {(x['t'], x['i'], x['j']) for x in h}
+    assert ('WAW', 0, 1) in {(x['t'], x['i'], x['j']) for x in h}
+    assert ('CTRL', 2, 2) in {(x['t'], x['i'], x['j']) for x in h}
+
+
 def test_single_instruction_takes_five_cycles():
     # IF(1) ID(2) IS(3) EX(4) WB(5)
     s = run('ADD R1, R2, R3', **SCALAR)
@@ -110,5 +118,20 @@ def test_compare_speedup():
     r = run_program(SAMPLES['Independent ops (high ILP)'], {})
     sp = {x['w']: x['speedup'] for x in r['compare']['widths']}
     assert sp[1] == 1 and sp[2] > 1.4 and sp[4] > sp[2]
+    base = r['compare']['nonpipelined']
+    assert base['cycles'] > r['compare']['widths'][0]['r']['cycles']
+    assert base['cpi'] == base['cycles'] / base['instructions']
+    assert all(0 < x['efficiency'] <= 1 for x in r['compare']['widths'])
+    assert all(x['speedup_vs_nonpipelined'] == base['cycles'] / x['r']['cycles']
+               for x in r['compare']['widths'])
     sols = {x['l']: x['r']['cycles'] for x in r['compare']['solutions']}
     assert sols['All solutions'] <= sols['No solutions (stall only)']
+
+
+def test_nonpipelined_baseline_uses_dynamic_instruction_latencies():
+    src = 'ADD R1, R0, R0\nMUL R2, R0, R0\nLW R3, 0(R0)'
+    r = run_program(src, {'lat': {'ALU': 1, 'MUL': 3, 'MEM': 2}})
+    # IF + ID + EX + WB per instruction, with no overlap: 4 + 6 + 5.
+    assert r['compare']['nonpipelined'] == {
+        'cycles': 15, 'instructions': 3, 'cpi': 5.0, 'ipc': 0.2,
+    }

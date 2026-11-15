@@ -44,6 +44,12 @@ def test_simulate_summary_only(client):
     assert 'snaps' not in d['sim'] and 'compare' not in d and d['sim']['cycles'] > 0
 
 
+def test_error_mode(client):
+    r = client.post('/api/error-mode', json={'source': 'LW R1, 0(R0)\nADD R2, R1, R1'})
+    assert r.status_code == 200
+    assert r.json()['result']['changed_regs'] == [{'register': 'R2', 'expected': 2, 'actual': 0}]
+
+
 def test_errors(client):
     r = client.post('/api/simulate', json={'source': 'ADD R1, R2\nFOO'})
     assert r.status_code == 422 and len(r.json()['detail']['errors']) == 2
@@ -54,12 +60,15 @@ def test_errors(client):
 def test_compare(client):
     d = client.post('/api/compare', json={'source': SRC}).json()
     assert d['current']['cycles'] > 0 and d['widths'][0]['speedup'] == 1
+    assert d['nonpipelined']['cycles'] > 0
+    assert d['current']['speedup_vs_nonpipelined'] == d['nonpipelined']['cycles'] / d['current']['cycles']
 
 
 def test_report_csv(client):
     r = client.post('/api/report', json={'source': SRC})
     assert r.status_code == 200 and r.headers['content-type'].startswith('text/csv')
     assert 'Issue width' in r.text and 'LW R1, 0(R0)' in r.text
+    assert 'Non-pipelined baseline' in r.text and 'Trace truncated' in r.text
 
 
 def test_experiments_crud(client):
