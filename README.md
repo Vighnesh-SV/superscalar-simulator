@@ -35,7 +35,8 @@ Use **Generate** beside the sample selector to build a program from a short ques
 - Width comparison with units scaled: each width is also run with at least that many units of every type, which separates the program's limit from the hardware's limit.
 - Issue width × execution units heatmap: 16 re-simulated combinations showing where extra hardware stops helping.
 - A/B comparisons of hardware configurations on the same program, with cycles, IPC, utilization and speedup.
-- Downloadable CSV reports with run metrics and per-instruction timing in either engine; saved experiments use SQLite in the backend.
+- Printable report: **Report (PDF)** opens a clean A4 report of the current run (summary, program and settings, dependency graph, hazards, schedule, stall causes, width comparison, solution comparison, conclusions). Use the browser's Save as PDF. Works in either engine.
+- CSV data export with run metrics and per-instruction timing in either engine; saved experiments use SQLite in the backend.
 
 The simulator is an instructional model, not a complete commercial CPU or a binary-compatible MIPS implementation. Programs stop after 400 dynamically executed instructions; scheduling stops at 4,000 cycles. Incomplete runs are marked in the UI and report.
 

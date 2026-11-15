@@ -310,7 +310,7 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
       <div class="row" style="margin-top:8px"><button class="btn primary" id="bRun">Run program</button><span class="hint">Ctrl+Enter</span></div>
       <div class="err" id="err" hidden></div>
       <div id="genNote" hidden aria-live="polite" style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-size:12.5px"></div>
-      <div class="row" style="margin-top:8px"><button class="btn" id="bCsv">Download run report (CSV)</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="bPdf">Report (PDF)</button><button class="btn" id="bCsv">Data (CSV)</button></div>
       <div id="beTools" hidden>
         <div class="row" style="margin-top:8px"><input id="expName" type="text" maxlength="100" placeholder="Name this run" aria-label="Name for saved run" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:var(--surface);color:var(--ink)"><button class="btn" id="bSave">Save run</button></div>
       </div>
@@ -1688,6 +1688,7 @@ function renderPerf(){
     `The program's own dependencies allow at best <b>${ideal.cycles}</b> cycles (longest chain: ${ideal.critical_path} execute cycle${ideal.critical_path===1?'':'s'}); this setup reaches <b>${pct(ideal.cycles/me.cycles)}</b> of that speed. `+
     `With units scaled to match, 8-issue reaches <b>${widths[widths.length-1].scaled.speedup.toFixed(2)}×</b> instead of ${widths[widths.length-1].speedup.toFixed(2)}×. `+
     `Extra issue width only helps when the program has independent instructions (instruction-level parallelism) and the hardware has enough units to run them.`;
+  perf={nonpipe,widths,base,sr,ideal};
   renderILP();
 }
 function renderILP(){
@@ -1718,6 +1719,210 @@ const tip=$('#tip');
 function showTip(e,html){tip.innerHTML=html;tip.classList.add('on');moveTip(e);}
 function moveTip(e){const x=Math.min(e.clientX+14,innerWidth-310), y=e.clientY+16; tip.style.left=x+'px'; tip.style.top=y+'px';}
 function hideTip(){tip.classList.remove('on');}
+
+/* ================= PRINTABLE REPORT =================
+   A self-contained, light-themed page built from the current run. It opens in a new tab; the browser's
+   print dialog saves it as a PDF. Works with either engine. */
+let perf=null;   // filled by renderPerf(): {nonpipe,widths,base,sr,ideal}
+const REPORT_CSS=`
+@page{size:A4;margin:15mm 14mm}
+*{box-sizing:border-box}
+:root{--ink:#121820;--muted:#5a6573;--line:#d6dce4;--soft:#f4f6f9;--accent:#5b45d6;--s2:#0e8a84;--raw:#d63a39;--war:#6250d6;--waw:#c2457a;
+  --u-alu:#2a78d6;--u-mul:#eb6834;--u-mem:#1baf7a;--u-br:#eda100;--good:#1d8a4b;--warn:#b7700f;--bad:#d23a3a;--surface:#fff;--surface-2:#f4f6f9}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e9edf2;color:var(--ink);font:10.5pt/1.45 "Segoe UI",system-ui,-apple-system,Arial,sans-serif}
+.page{background:#fff;max-width:210mm;margin:16px auto;padding:15mm 14mm;box-shadow:0 1px 6px rgba(0,0,0,.12)}
+.bar{max-width:210mm;margin:16px auto 0;display:flex;gap:12px;align-items:center;font-size:10pt;color:var(--muted)}
+.bar button{font:inherit;font-weight:600;padding:8px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+@media print{body{background:#fff}.page{margin:0;padding:0;box-shadow:none;max-width:none}.bar{display:none}}
+h1{font-size:19pt;line-height:1.2;margin:0 0 2px}
+.sub{color:var(--muted);font-size:9.5pt;margin:0 0 14px}
+h2{font-size:12.5pt;margin:20px 0 6px;padding-bottom:4px;border-bottom:2px solid var(--ink);break-after:avoid}
+h2 span{color:var(--muted);font-weight:400;margin-right:6px}
+p{margin:0 0 8px}
+.lead{font-size:9.5pt;color:var(--muted);margin:0 0 8px}
+section{break-inside:avoid}
+section.long{break-inside:auto}
+ul.sum{margin:0 0 10px;padding-left:18px} ul.sum li{margin:0 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0 4px}
+.tile{border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+.tile .k{font-size:7.5pt;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tile .v{font-size:15pt;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+table{border-collapse:collapse;width:100%;font-size:9.5pt;font-variant-numeric:tabular-nums}
+th,td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;border-bottom:1.5px solid var(--ink)}
+td.n,th.n{text-align:right;white-space:nowrap}
+td:first-child{white-space:nowrap} .hz td:first-child,.code td:first-child{white-space:normal}
+tr{break-inside:avoid}
+tr.cur td{font-weight:700;background:var(--soft)}
+.mono{font-family:Consolas,"Cascadia Mono",Menlo,monospace;font-size:9pt}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.code td{padding:2px 7px;border:none} .code td:first-child{color:var(--muted);width:34px}
+.code tr:nth-child(odd){background:var(--soft)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.b{display:inline-block;height:9px;border-radius:0 3px 3px 0;background:var(--accent);vertical-align:middle;min-width:1px}
+.b.lt{background:#b9b0ee}.b.s2{background:var(--s2)}
+td.barc{width:38%}
+.ty{font-weight:700;font-size:8.5pt}
+.ty.RAW{color:var(--raw)}.ty.WAR{color:var(--war)}.ty.WAW{color:var(--waw)}.ty.CTRL{color:#9a6a00}.ty.STRUCT{color:#b84d1f}
+.fix{font-size:8pt;font-weight:700;padding:1px 6px;border-radius:99px;white-space:nowrap}
+.fix.y{background:#dff1e6;color:var(--good)}.fix.n{background:#f6e8d2;color:var(--warn)}
+.hint{color:var(--muted);font-size:8.5pt}
+.graph{border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center;overflow:hidden}
+.graph svg{max-width:100%;height:auto}
+.graph text{fill:var(--ink);font-family:Consolas,Menlo,monospace;font-size:12px}
+.graph text.m{fill:var(--muted);font-size:10.5px}
+.graph .dep-row{fill:#fff;stroke:var(--line);stroke-width:1}
+.graph .dep-code{font-size:13px;font-weight:600}
+.graph .dep-badge{fill:var(--soft);stroke:var(--line);stroke-width:1}
+.graph text.dep-badge-t{font-size:10px;font-weight:700;fill:var(--muted)}
+.graph .dep-rowg.crit .dep-row{stroke:var(--accent);stroke-width:1.75}
+.graph .dep-edge{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.graph .dep-hit{fill:none;stroke:none}
+.graph .t-RAW .dep-edge{stroke:var(--raw)}
+.graph .t-WAR .dep-edge{stroke:var(--war);stroke-dasharray:6 4}
+.graph .t-WAW .dep-edge{stroke:var(--waw);stroke-dasharray:1.5 4.5}
+.graph .dep-edge-g.crit .dep-edge{stroke-width:3.25}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:8.5pt;color:var(--muted);margin:6px 0}
+.key i{display:inline-block;width:18px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:5px}
+.key i.sq{width:10px;height:10px;border:none;border-radius:2px}
+.tg{font-size:7pt;table-layout:fixed}
+.tg th,.tg td{padding:2px 0;text-align:center;border:1px solid #fff;overflow:hidden}
+.tg th{border-bottom:1px solid var(--line);font-size:7pt;letter-spacing:0}
+.tg th.i,.tg td.i{text-align:left;width:150px;padding-left:4px;white-space:nowrap;font-family:Consolas,Menlo,monospace;font-size:7.5pt;border-bottom:1px solid var(--line)}
+.tg td.s-IF,.tg td.s-ID,.tg td.s-IS{background:#e6e9ee}
+.tg td.s-ST{background:repeating-linear-gradient(135deg,#f3d9a8 0 3px,#faecd0 3px 6px);color:#7a4a00;font-weight:700}
+.tg td.s-EX{color:#fff;font-weight:700}
+.tg td.s-RB{background:#e3f1e8;color:var(--muted)}
+.tg td.s-WB{background:var(--good);color:#fff;font-weight:700}
+.tg td.s-FL{background:#f6d6d6;color:var(--bad);font-weight:700}
+.note{border-left:3px solid var(--accent);background:var(--soft);padding:8px 12px;margin:8px 0;font-size:10pt}
+.warnbox{border-left:3px solid var(--warn);background:#fbf3e3;padding:8px 12px;margin:8px 0}
+.foot{margin-top:18px;padding-top:6px;border-top:1px solid var(--line);font-size:8pt;color:var(--muted)}
+`;
+function buildReportHTML(){
+  const P=perf, me=sim, hz=staticHazards(prog), n2=v=>v.toFixed(2);
+  const count=t=>hz.filter(h=>h.t===t).length;
+  const onoff=v=>v?'On':'Off';
+  const bpName={stall:'Stall fetch until the branch resolves',nt:'Static: predict not-taken, flush if wrong','2bit':'Dynamic: 2-bit predictor, flush if wrong'}[cfg.bp];
+  const stallNames=[['RAW','RAW (waiting for a value)'],['WAR','WAR (false dependency)'],['WAW','WAW (false dependency)'],['STRUCT','Structural (unit busy)'],['MEMORD','Memory ordering'],['ORDER','In-order issue blocking'],['WIDTH','Issue width used up'],['FULL','Issue queue full'],['ROBFULL','Reorder buffer full'],['CTRL','Control (fetch waits for a branch)']];
+  const stalls=stallNames.map(([k,l])=>({l,v:me.st[k]||0})).concat([{l:'Flushed after a wrong prediction',v:me.flushedTotal}]).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const sp1=P.base/me.cycles, spNp=P.nonpipe.cycles/me.cycles, reach=P.ideal.cycles/me.cycles;
+  const none=P.sr[0].r, allOn=P.sr[P.sr.length-1].r, w8=P.widths[P.widths.length-1];
+  const unitTxt=TYPES.map(t=>`${cfg.units[t]} ${UNAME[t]}`).join(', ');
+  const partial=trunc||me.limit;
+  const srcName=SAMPLES[$('#sample').value]&&SAMPLES[$('#sample').value]===$('#src').value?$('#sample').value:(genState?GEN_CASES[genState.key].t:'Custom program');
+  const sec=(n,t)=>`<h2><span>${n}</span>${t}</h2>`;
+
+  // ---- 1 summary
+  const sum=[
+    `The program ran <b>${me.committed} instructions in ${me.cycles} cycles</b> on a ${cfg.width}-issue processor. That is ${n2(me.ipc)} instructions per cycle (IPC).`,
+    `Without pipelining the same run needs ${P.nonpipe.cycles} cycles, and a 1-issue pipeline needs ${P.base}. This setup is <b>${n2(spNp)}× faster than no pipeline</b> and <b>${n2(sp1)}× faster than 1-issue</b>.`,
+    `The program's own dependencies allow at best ${P.ideal.cycles} cycles on any processor. This setup reaches <b>${pct(reach)}</b> of that speed.`,
+    stalls.length?`Most waiting came from <b>${esc(stalls[0].l)}</b>: ${stalls[0].v} of ${stalls.reduce((a,x)=>a+x.v,0)} stall slots.`:`No instruction had to wait: the run had no stalls.`,
+    `The program listing contains ${count('RAW')} RAW, ${count('WAR')} WAR and ${count('WAW')} WAW dependencies, and ${count('CTRL')} branch or jump instruction${count('CTRL')===1?'':'s'}.`
+  ];
+  const tiles=[['Cycles',me.cycles],['Instructions',me.committed],['IPC',n2(me.ipc)],['Speedup vs 1-issue',n2(sp1)+'×'],['Best possible cycles',P.ideal.cycles],['Unit utilization',pct(me.util)]];
+
+  // ---- 2 program + setup
+  const listing=prog.map((I,i)=>`<tr><td class="mono">I${i+1}</td><td class="mono"><span class="dot" style="background:var(--u-${I.type.toLowerCase()})"></span>${esc(I.text)}</td><td class="hint">${UNAME[I.type]}</td></tr>`).join('');
+  const setup=[['Issue width',`${cfg.width} instruction${cfg.width>1?'s':''} per cycle`],
+    ...TYPES.map(t=>[`${({ALU:'ALU',MUL:'Multiplier',MEM:'Load/store unit',BR:'Branch unit'})[t]}`,`${cfg.units[t]} unit${cfg.units[t]>1?'s':''}, ${t==='BR'?1:cfg.lat[t]}-cycle execute`]),
+    ['Issue queue',`${cfg.window} entries`],['Reorder buffer',`${cfg.rob??64} entries`],
+    ['Data forwarding',onoff(cfg.fwd)],['Register renaming',onoff(cfg.rename)],['Out-of-order issue',onoff(cfg.ooo)],['Pipelined units',onoff(cfg.pipe)],['Branches',bpName]];
+
+  // ---- 3 hazards: reuse the on-screen table and graph
+  const hzRows=$('#hzTable').innerHTML;
+  const graph=$('#arcs').innerHTML;
+  const chain=[]; P.ideal.path.forEach(pc=>{const l=chain[chain.length-1]; if(l&&l.pc===pc) l.n++; else chain.push({pc,n:1});});   // I7 → I7 → I7 becomes I7 ×3 (a loop)
+  const chainL=chain.map(c=>'I'+(c.pc+1)+(c.n>1?' ×'+c.n:'')), chainTxt=(chainL.length>14?[...chainL.slice(0,6),'…',...chainL.slice(-5)]:chainL).join(' → ');
+
+  // ---- 4 timing
+  const rows=me.all.slice(0,40), showGrid=me.cycles<=40;
+  const uc={ALU:'var(--u-alu)',MUL:'var(--u-mul)',MEM:'var(--u-mem)',BR:'var(--u-br)'};
+  let timing;
+  if(showGrid){
+    timing=`<table class="tg"><thead><tr><th class="i">Instruction</th>${Array.from({length:me.cycles},(_,c)=>`<th>${c+1}</th>`).join('')}</tr></thead><tbody>`+
+      rows.map(x=>`<tr><td class="i">#${x.id+1} ${esc(x.I.text)}</td>${Array.from({length:me.cycles},(_,k)=>{const s=x.hist[k+1]; if(!s) return '<td></td>';
+        if(s[0]==='E') return `<td class="s-EX" style="background:${uc[x.type]}">${s}</td>`;
+        return `<td class="s-${s}">${({ST:'st',RB:'··',FL:'✕'})[s]||s}</td>`;}).join('')}</tr>`).join('')+'</tbody></table>'+
+      `<div class="key"><span><i class="sq" style="background:#e6e9ee"></i>IF fetch · ID decode · IS in issue queue</span><span><i class="sq" style="background:#f3d9a8"></i>st = stalled</span><span><i class="sq" style="background:var(--u-alu)"></i>E1, E2… = executing</span><span><i class="sq" style="background:#e3f1e8"></i>·· done, waiting to commit</span><span><i class="sq" style="background:var(--good)"></i>WB write-back</span><span><i class="sq" style="background:#f6d6d6"></i>✕ flushed</span></div>`;
+  }else{
+    timing=`<table><thead><tr><th>#</th><th>Instruction</th><th>Unit</th><th class="n">Fetched</th><th class="n">Issued</th><th class="n">Execute ends</th><th class="n">Committed</th><th class="n">Cycles waiting</th></tr></thead><tbody>`+
+      rows.map(x=>{const wait=Object.values(x.hist).filter(s=>s==='ST').length;
+        return `<tr><td class="mono">#${x.id+1}</td><td class="mono">I${x.pc+1} ${esc(x.I.text)}</td><td>${esc(x.unit||UNAME[x.type])}</td><td class="n">${x.ifC}</td><td class="n">${x.s??'—'}</td><td class="n">${x.exEnd??'—'}</td><td class="n">${x.flushC!=null?'flushed':(x.wb??'—')}</td><td class="n">${wait}</td></tr>`;}).join('')+'</tbody></table>';
+  }
+  const timingNote=(me.all.length>rows.length?`Showing the first ${rows.length} of ${me.all.length} fetched instructions. `:'')+(showGrid?'':`The run is ${me.cycles} cycles long, so it is listed as a table; the cycle-by-cycle diagram is in the simulator's Timing tab.`);
+
+  // ---- 5 stalls
+  const smax=Math.max(1,...stalls.map(x=>x.v));
+  const stallTable=stalls.length?`<table><thead><tr><th>Cause</th><th class="n">Stall slots</th><th></th></tr></thead><tbody>${stalls.map(x=>`<tr><td>${esc(x.l)}</td><td class="n">${x.v}</td><td class="barc"><span class="b" style="width:${(x.v/smax*100).toFixed(1)}%"></span></td></tr>`).join('')}</tbody></table>`:'<p>No stalls occurred in this run.</p>';
+
+  // ---- 6 performance
+  const cmax=Math.max(P.nonpipe.cycles,...P.widths.map(x=>x.r.cycles));
+  const widthTable=`<table><thead><tr><th>Processor</th><th class="n">Cycles</th><th></th><th class="n">IPC</th><th class="n">Speedup</th><th class="n">Speedup, units scaled</th><th class="n">Best possible cycles</th></tr></thead><tbody>`+
+    `<tr><td>No pipeline</td><td class="n">${P.nonpipe.cycles}</td><td class="barc"><span class="b lt" style="width:${(P.nonpipe.cycles/cmax*100).toFixed(1)}%"></span></td><td class="n">${n2(P.nonpipe.instructions/P.nonpipe.cycles)}</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>`+
+    P.widths.map(x=>`<tr class="${x.w===cfg.width?'cur':''}"><td>${x.w}-issue${x.w===cfg.width?' (this run)':''}</td><td class="n">${x.r.cycles}</td><td class="barc"><span class="b${x.w===cfg.width?'':' lt'}" style="width:${(x.r.cycles/cmax*100).toFixed(1)}%"></span></td><td class="n">${n2(x.r.ipc)}</td><td class="n">${n2(x.speedup)}×</td><td class="n">${n2(x.scaled.speedup)}×</td><td class="n">${x.ideal_cycles}</td></tr>`).join('')+'</tbody></table>';
+  const solMax=Math.max(...P.sr.map(x=>x.r.cycles));
+  const solTable=`<table><thead><tr><th>Hazard solutions switched on</th><th class="n">Cycles</th><th></th><th class="n">IPC</th><th class="n">Cycles saved</th></tr></thead><tbody>`+
+    P.sr.map((x,i)=>`<tr class="${i===P.sr.length-1?'cur':''}"><td>${esc(x.l)}</td><td class="n">${x.r.cycles}</td><td class="barc"><span class="b${i===P.sr.length-1?'':' lt'}" style="width:${(x.r.cycles/solMax*100).toFixed(1)}%"></span></td><td class="n">${n2(x.r.ipc)}</td><td class="n">${i?none.cycles-x.r.cycles:'—'}</td></tr>`).join('')+'</tbody></table>';
+  const unitTable=`<table><thead><tr><th>Unit</th><th class="n">Busy</th><th></th></tr></thead><tbody>${me.units.map(u=>{const f=me.unitBusy[u.name]/Math.max(1,me.cycles);return `<tr><td><span class="dot" style="background:var(--u-${u.t.toLowerCase()})"></span>${u.name}</td><td class="n">${pct(f)}</td><td class="barc"><span class="b" style="width:${(f*100).toFixed(1)}%"></span></td></tr>`;}).join('')}</tbody></table>`;
+
+  // ---- 7 conclusions
+  const bestSol=P.sr.slice(1,-1).reduce((a,x)=>x.r.cycles<a.r.cycles?x:a,P.sr[1]);
+  const concl=[
+    w8.speedup<w8.w*0.5?`Making the processor wider does not give a matching speedup: 8-issue is only ${n2(w8.speedup)}× faster than 1-issue here, not 8×.`:`This program scales well with issue width: 8-issue is ${n2(w8.speedup)}× faster than 1-issue.`,
+    w8.scaled.speedup>w8.speedup*1.05?`Part of that limit is hardware. With enough execution units, 8-issue reaches ${n2(w8.scaled.speedup)}×.`:`Adding execution units does not change this, so the limit is the program's dependencies, not the hardware.`,
+    `The longest dependency chain (${esc(chainTxt)}) needs ${P.ideal.critical_path} execute cycles. No processor can finish this run in fewer than ${P.ideal.cycles} cycles.`,
+    none.cycles>allOn.cycles?`Hazard solutions matter: with none, the run takes ${none.cycles} cycles at ${cfg.width}-issue; with all of them, ${allOn.cycles}.`+(none.cycles-bestSol.r.cycles>0?` The single most useful one here is "${esc(bestSol.l.replace('+ ',''))}" (${none.cycles-bestSol.r.cycles} cycles saved).`:''):`Hazard solutions make no difference for this program at ${cfg.width}-issue.`,
+    me.branches?`Branches: ${me.branches} executed, ${me.mispred} predicted wrongly, ${me.flushedTotal} instruction${me.flushedTotal===1?'':'s'} flushed.`:null
+  ].filter(Boolean);
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Simulation report - ${esc(srcName)}</title><style>${REPORT_CSS}</style></head><body>
+<div class="bar"><button onclick="window.print()">Save as PDF</button><span>In the print window, choose <b>Save as PDF</b> as the printer. Paper A4, "Background graphics" on.</span></div>
+<div class="page">
+<h1>Superscalar Simulation Report</h1>
+<p class="sub">${esc(srcName)} · ${cfg.width}-issue · ${esc(unitTxt)} · ${new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}</p>
+${partial?`<div class="warnbox"><b>Partial run.</b> ${trunc?'The program was stopped after 400 executed instructions.':'The simulation was stopped at the 4,000-cycle limit.'} The numbers below cover only that part.</div>`:''}
+<section>${sec(1,'Summary')}
+<ul class="sum">${sum.map(s=>`<li>${s}</li>`).join('')}</ul>
+<div class="tiles">${tiles.map(([k,v])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div></section>
+<section class="long">${sec(2,'Program and processor')}
+<div class="two"><div><p class="lead">Program (${prog.length} instruction${prog.length===1?'':'s'}; the colour shows the unit that executes it)</p><table class="code"><tbody>${listing}</tbody></table></div>
+<div><p class="lead">Processor settings for this run</p><table><tbody>${setup.map(([k,v])=>`<tr><td>${k}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</tbody></table></div></div></section>
+<section>${sec(3,'Dependencies between instructions')}
+<p class="lead">An arrow means the lower instruction depends on the upper one. Right side: true dependencies (RAW), a value is needed. Left side: false dependencies (WAR, WAW), the same register is reused; register renaming removes these.</p>
+<div class="graph">${graph}</div>
+<div class="key"><span><i style="border-color:var(--raw)"></i>RAW (${count('RAW')})</span><span><i style="border-color:var(--war);border-top-style:dashed"></i>WAR (${count('WAR')})</span><span><i style="border-color:var(--waw);border-top-style:dotted"></i>WAW (${count('WAW')})</span><span><i class="sq" style="border:1.75px solid var(--accent);background:none"></i>on the longest chain</span></div>
+${P.ideal.path.length>1?`<p>Longest dependency chain: <b class="mono">${esc(chainTxt)}</b></p>`:''}</section>
+<section class="long">${sec(4,'Hazards found')}
+<p class="lead">Every hazard in the program listing, what it means, and whether the current settings handle it.</p>
+<table class="hz">${hzRows}</table></section>
+<section class="long">${sec(5,'Cycle-by-cycle schedule')}
+${timingNote?`<p class="lead">${timingNote}</p>`:''}${timing}</section>
+<section>${sec(6,'Where the time was lost')}
+<p class="lead">One stall slot is one instruction waiting for one cycle.</p>${stallTable}</section>
+<section>${sec(7,'Single-issue versus multi-issue')}
+<p class="lead">Same program and settings; only the issue width changes. "Units scaled" gives every width at least that many units of each type. "Best possible" assumes unlimited units and perfect branch prediction.</p>${widthTable}</section>
+<section>${sec(8,'Effect of each hazard solution')}
+<p class="lead">At ${cfg.width}-issue, starting from a pipeline that can only stall, then switching on one solution at a time.</p>${solTable}</section>
+<section>${sec(9,'Execution unit use')}
+<p class="lead">Share of the ${me.cycles} cycles in which each unit was working.</p>${unitTable}</section>
+<section>${sec(10,'Conclusions')}
+<ul class="sum">${concl.map(s=>`<li>${s}</li>`).join('')}</ul></section>
+<p class="foot">Generated by the Superscalar CPU Instruction Scheduling and Performance Simulator (${API!==null?'Python backend':'browser engine'}). The model is instructional: a small instruction set, 16 registers, fixed memory latency and no cache. Speedups are for this program and these settings only.</p>
+</div></body></html>`;
+}
+$('#bPdf').onclick=()=>{
+  if(!sim||!perf) return;
+  const w=window.open('','_blank');
+  if(!w){const e=$('#err'); e.hidden=false; e.textContent='The browser blocked the report tab. Allow pop-ups for this page and try again.'; return;}
+  // the report always shows every dependency type, whatever is hidden on screen
+  const keep={...depShow}; Object.keys(depShow).forEach(k=>depShow[k]=true); renderDepGraph(lastHz);
+  const html=buildReportHTML();
+  Object.assign(depShow,keep); renderDepGraph(lastHz);
+  w.document.write(html); w.document.close();
+};
 
 /* ================= BOOT ================= */
 try{const h=location.hash.slice(1), v=['timing','hazards','perf'].includes(h)?h:localStorage.getItem('ss-view'); if(v&&v!=='live') document.querySelector(`.tabs button[data-v="${v}"]`)?.click();}catch(e){}
