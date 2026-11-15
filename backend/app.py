@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from simulator.analysis import dependency_graph, run_program, static_hazards
+from simulator.analysis import dependency_graph, run_program, static_hazards, sweep
 from simulator.assembler import parse
 from simulator.errors import unsafe_data_results
 from simulator.samples import SAMPLES
@@ -32,7 +32,8 @@ DB_PATH = Path(os.environ.get('SIM_DB', ROOT / 'experiments.db'))
 app = FastAPI(title='Superscalar CPU Instruction Scheduling and Performance Simulator API', version='1.1.0',
               description='Cycle-by-cycle scheduling, hazard analysis, data-error mode and performance comparisons.')
 app.add_middleware(CORSMiddleware,
-                   allow_origins=['null', 'http://127.0.0.1:5500', 'http://localhost:5500'],
+                   allow_origins=['null', 'http://127.0.0.1:5500', 'http://localhost:5500',
+                                  'https://vighnesh-sv.github.io'],
                    allow_methods=['GET', 'POST', 'DELETE'],
                    allow_headers=['Content-Type'])
 
@@ -61,6 +62,7 @@ class Config(BaseModel):
     pipe: bool = Field(False, description='Pipelined functional units')
     bp: Literal['stall', 'nt', '2bit'] = Field('2bit', description='Branch handling')
     window: int = Field(8, ge=2, le=32, description='Issue queue entries')
+    rob: int = Field(64, ge=4, le=128, description='Reorder buffer entries')
 
 
 class ProgramIn(BaseModel):
@@ -165,6 +167,13 @@ def compare_ep(body: ProgramIn):
             'trunc': r['trunc'], **r['compare']}
 
 
+@app.post('/api/sweep')
+def sweep_ep(body: ProgramIn):
+    """Cycles for every issue width x unit count combination (the heatmap)."""
+    r = _run(body, compare=False)
+    return sweep(r['prog'], r['trace'], r['cfg'])
+
+
 @app.post('/api/report')
 def report(body: ProgramIn):
     """CSV report: metrics, width sweep, solution sweep, per-instruction timing."""
@@ -183,6 +192,9 @@ def report(body: ProgramIn):
                  ('Non-pipelined cycles', cmp['nonpipelined']['cycles']),
                  ('CPI (non-pipelined)', f"{cmp['nonpipelined']['cpi']:.3f}"),
                  ('Speedup vs non-pipelined', f"{cmp['nonpipelined']['cycles'] / s['cycles']:.3f}"),
+                 ('Best possible cycles (dependency limit)', cmp['ideal']['cycles']),
+                 ('Longest dependency chain (EX cycles)', cmp['ideal']['critical_path']),
+                 ('Share of best possible speed reached', f"{cmp['ideal']['cycles'] / s['cycles']:.1%}"),
                  ('Trace truncated', 'yes' if r['trunc'] else 'no'),
                  ('Cycle limit reached', 'yes' if s['limit'] else 'no'),
                  ('Unit utilization', f"{s['util']:.1%}"), ('Issue slot use', f"{s['issueUtil']:.1%}"),
@@ -197,13 +209,15 @@ def report(body: ProgramIn):
                 f"{cmp['nonpipelined']['cpi']:.3f}", f"{cmp['nonpipelined']['ipc']:.3f}"])
     w.writerow([])
     w.writerow(['Issue width', 'Cycles', 'CPI', 'IPC', 'Speedup vs 1-issue', 'Speedup vs non-pipelined',
-                'Efficiency vs ideal width', 'Unit util', 'Issue slot use'])
+                'Efficiency vs ideal width', 'Unit util', 'Issue slot use',
+                'Cycles with units scaled', 'Speedup with units scaled', 'Best possible cycles'])
     for x in cmp['widths']:
         q = x['r']
         w.writerow([x['w'], q['cycles'], f"{q['cycles'] / max(1, q['committed']):.3f}",
                     f"{q['ipc']:.3f}", f"{x['speedup']:.3f}",
                     f"{x['speedup_vs_nonpipelined']:.3f}", f"{x['efficiency']:.1%}",
-                    f"{q['util']:.1%}", f"{q['issueUtil']:.1%}"])
+                    f"{q['util']:.1%}", f"{q['issueUtil']:.1%}",
+                    x['scaled']['cycles'], f"{x['scaled']['speedup']:.3f}", x['ideal_cycles']])
     w.writerow([])
     w.writerow(['Hazard solution', 'Cycles', 'IPC'])
     for x in cmp['solutions']:

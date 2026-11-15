@@ -14,6 +14,11 @@ This page supersedes the implementation-status statements in `Planned-Features.d
 - CSV run report available from both the browser engine and backend, including key metrics and per-instruction stage timing.
 - Run-specific issue/fetch stall events and measured hardware-setting comparisons.
 - Data-hazard error mode that removes RAW/WAR/WAW interlocks and reports changed registers, memory words, instruction results and branch-value divergences.
+- Best possible (dependency-limited) schedule, overall and per issue width, with the longest dependency chain shown in the dependency graph.
+- Issue-width comparison with execution units scaled to the width, alongside the fixed-unit comparison.
+- Configurable reorder buffer size with its own stall reason and diagnosis entry.
+- Issue width × execution units heatmap (16 re-simulated combinations).
+- Dependency graph with lane-routed arrows, per-type show/hide, and hover tracing.
 - In-browser program generator with selectable hazard/workload patterns and approximate size; generated programs are parsed and run by the same simulator as hand-written code.
 
 ## Model boundaries
@@ -22,6 +27,8 @@ This page supersedes the implementation-status statements in `Planned-Features.d
 - Structural conflicts and store-to-load ordering remain protected in error mode. Error mode therefore demonstrates register data-hazard corruption, not arbitrary wrong execution from every hardware hazard.
 - The reorder buffer still commits writes in order, so the mode does not demonstrate architectural WAW corruption; with in-order commit, its main wrong-value example is a stale RAW read.
 - Measured fix suggestions evaluate hardware settings. They do not automatically rewrite assembly or prove that a source-level instruction reordering is safe.
+- The best possible schedule assumes unlimited units, perfect branch prediction, forwarding and renaming. It is a lower bound on cycles, not a design that the simulator can be configured to reach in every case (fetch still stops at taken branches, and memory operations still issue in order).
+- The reorder buffer counts instructions from decode to commit. Physical registers remain unlimited.
 - The processor model uses a small fixed instruction set, 16 architectural registers, 64 wrapping memory words, 32-bit signed arithmetic, a 400-instruction execution trace limit and a 4,000-cycle scheduling limit.
 - The non-pipelined reference serially completes IF, ID, EX and WB for each dynamic instruction. It is a teaching baseline, not a cycle-accurate model of a particular commercial processor.
 

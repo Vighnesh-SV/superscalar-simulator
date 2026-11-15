@@ -27,10 +27,13 @@ Use **Generate** beside the sample selector to build a program from a short ques
 - Assembly operations: ADD, SUB, AND, OR, XOR, SLT, ADDI, SUBI, ANDI, ORI, MUL, DIV, LW, SW, BEQ, BNE, BLT, J, NOP and HALT.
 - Registers R0–R15, with R0 fixed at zero; 64 memory words initialized to their word index plus one; addresses wrap modulo 64; arithmetic wraps to signed 32-bit values.
 - Five conceptual stages: fetch, decode/rename, issue queue, execute and in-order write-back/commit.
-- Configurable issue width, functional-unit counts and latencies, issue queue size, forwarding, register renaming, out-of-order issue, pipelined units and branch prediction.
+- Configurable issue width, functional-unit counts and latencies, issue queue size, reorder buffer size, forwarding, register renaming, out-of-order issue, pipelined units and branch prediction.
 - Animated cycle view, timing diagram, source-level dependency graph, dynamic issue-level parallelism view, stall diagnosis and measured hardware-fix suggestions.
 - Data hazard error mode, which removes RAW/WAR/WAW interlocks and compares expected with unsafe register and memory results. Structural protection and the reference branch path remain fixed; branch outcome differences are reported but do not redirect the unsafe run.
 - Performance comparisons against a non-pipelined baseline and across issue widths. The non-pipelined model completes IF, ID, EX and WB for each instruction before starting the next. Its cycle count is the sum of `3 + EX latency` for every dynamically executed instruction. Speedups are reported against both the non-pipelined model and the 1-issue pipeline; width efficiency is the 1-issue speedup divided by issue width.
+- Best possible schedule: the fewest cycles any processor could need for the run, given only the program's true dependencies and execute latencies (unlimited units, perfect branch prediction). Reported overall and per issue width, with the longest dependency chain highlighted in the graph.
+- Width comparison with units scaled: each width is also run with at least that many units of every type, which separates the program's limit from the hardware's limit.
+- Issue width × execution units heatmap: 16 re-simulated combinations showing where extra hardware stops helping.
 - A/B comparisons of hardware configurations on the same program, with cycles, IPC, utilization and speedup.
 - Downloadable CSV reports with run metrics and per-instruction timing in either engine; saved experiments use SQLite in the backend.
 
@@ -44,6 +47,7 @@ The simulator is an instructional model, not a complete commercial CPU or a bina
 | `POST /api/simulate` | Run the configured pipeline and return cycle snapshots |
 | `POST /api/error-mode` | Compare reference results with data-hazard interlocks removed |
 | `POST /api/compare` | Compare non-pipelined execution, issue widths and hazard settings |
+| `POST /api/sweep` | Cycles for every issue width × unit count combination |
 | `POST /api/report` | Download performance and per-instruction timing as CSV |
 | `GET/POST/DELETE /api/experiments` | List, save and delete named experiment records |
 | `GET /api/samples`, `/api/config/default`, `/api/health` | Read samples, defaults and service status |
@@ -66,6 +70,8 @@ The suite covers hand-traced scheduler cases, Python/JavaScript cycle-by-cycle p
 - `backend/app.py` — FastAPI endpoints and SQLite experiment storage.
 - `backend/tests/` — engine, parity and API tests.
 - `setup.bat` / `run.bat` — Windows virtual-environment setup and backend launcher.
+- `Dockerfile`, `docs/Deploying.md` — putting the backend online so the live demo can use it.
+- `.github/workflows/tests.yml` — runs the test suite on every push and pull request.
 - `docs/Planned-Features.docx` — original planning snapshot; see `docs/Project-Status.md` for current implementation status.
 
 ## Team workflow

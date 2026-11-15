@@ -120,6 +120,8 @@ def execute(prog):
     R = [0] * NUM_REGS
     M = [i + 1 for i in range(MEM_WORDS)]
     tr, pc, trunc = [], 0, False
+    last_writer = [-1] * NUM_REGS      # trace index of the last write to each register
+    last_store = {}                    # memory word -> trace index of the last store
     while 0 <= pc < len(prog):
         if len(tr) >= TRACE_LIMIT:
             trunc = True
@@ -130,6 +132,17 @@ def execute(prog):
         b = R[srcs[1]] if len(srcs) > 1 else 0
         imm, op = ins['imm'], ins['op']
         res, taken = None, False
+        # true (RAW) dependencies: who produced the values this instruction reads
+        deps = []
+        for r in srcs:
+            if r and last_writer[r] >= 0 and last_writer[r] not in deps:
+                deps.append(last_writer[r])
+        if op == 'LW':
+            w = last_store.get((a + imm) % MEM_WORDS)
+            if w is not None and w not in deps:
+                deps.append(w)
+        elif op == 'SW':
+            last_store[(b + imm) % MEM_WORDS] = len(tr)
         if op == 'ADD': res = a + b
         elif op == 'SUB': res = a - b
         elif op == 'AND': res = a & b
@@ -150,7 +163,8 @@ def execute(prog):
         elif op == 'J': taken = True
         if ins['dest'] and res is not None:
             R[ins['dest']] = i32(res)
-        tr.append({'pc': pc, 'taken': taken, 'result': i32(res) if res is not None else 0})
+            last_writer[ins['dest']] = len(tr)
+        tr.append({'pc': pc, 'taken': taken, 'result': i32(res) if res is not None else 0, 'deps': deps})
         if op == 'HALT':
             break
         pc = ins['target'] if taken else pc + 1

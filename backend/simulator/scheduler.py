@@ -19,6 +19,7 @@ DEFAULT_CONFIG = {
     'fwd': True, 'rename': False, 'ooo': False, 'pipe': False,
     'bp': '2bit',      # 'stall' | 'nt' (predict not taken) | '2bit'
     'window': 8,       # issue queue size
+    'rob': 64,         # reorder buffer entries (decoded but not yet committed)
 }
 
 
@@ -87,7 +88,7 @@ def simulate(prog, trace, cfg):
     phys = 16
     arch_map = {r: f'P{r}' for r in range(16)}
     rmap = dict(arch_map)
-    st = dict.fromkeys(['RAW', 'WAR', 'WAW', 'STRUCT', 'WIDTH', 'ORDER', 'MEMORD', 'FULL', 'CTRL'], 0)
+    st = dict.fromkeys(['RAW', 'WAR', 'WAW', 'STRUCT', 'WIDTH', 'ORDER', 'MEMORD', 'FULL', 'CTRL', 'ROBFULL'], 0)
     st_by_type = dict.fromkeys(TYPES, 0)
     mispred = branches = flushed_total = committed = busy_unit_cycles = issued_total = 0
     unit_busy = {u.name: 0 for u in units}
@@ -276,8 +277,11 @@ def simulate(prog, trace, cfg):
 
         # 5. IF -> ID (decode + rename)
         dec = []
-        while IF and len(ID) < W and IF[0].ifC < cycle:
+        rob_size = cfg.get('rob', 64)
+        rob_used = sum(1 for x in inflight if x.decoded)
+        while IF and len(ID) < W and IF[0].ifC < cycle and rob_used < rob_size:
             x = IF.pop(0)
+            rob_used += 1
             x.idC = cycle
             uniq = []
             for r in x.srcs:
@@ -298,6 +302,15 @@ def simulate(prog, trace, cfg):
             rn = [x for x in dec if x.pdest]
             if rn:
                 ev.append({'k': 'info', 'm': f'Rename: {", ".join(f"{tag(x)} {R(x.dest)}→{x.pdest}" for x in rn)}.'})
+
+        if IF and len(ID) < W and IF[0].ifC < cycle and rob_used >= rob_size:
+            held = [x for x in IF if x.ifC < cycle]
+            for x in held:
+                reasons[x.id] = {'k': 'ROBFULL', 's': 'reorder buffer full',
+                                 'm': f'{tag(x)} cannot be decoded: all {rob_size} reorder buffer entries are in use.'}
+            st['ROBFULL'] += len(held)
+            ev.append({'k': 'stall', 'm': f'Decode stalled: the reorder buffer ({rob_size} entries) is full. '
+                                          f'Older instructions must commit first.'})
 
         # 6. fetch
         fet = []

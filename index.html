@@ -12,7 +12,7 @@
   --accent:#5b45d6; --accent-ink:#ffffff;
   --u-alu:#2a78d6; --u-mul:#eb6834; --u-mem:#1baf7a; --u-br:#eda100;
   --warn:#b7700f; --bad:#d23a3a; --good:#1d8a4b;
-  --raw:#e34948; --war:#6250d6; --waw:#c2457a;
+  --raw:#e34948; --s2:#0e8a84; --war:#6250d6; --waw:#c2457a;
   --f-display:"Archivo", "Arial Narrow", system-ui, sans-serif;
   --f-body:"Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono:"JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -23,14 +23,14 @@
   --accent:#9085e9; --accent-ink:#0e1116;
   --u-alu:#3987e5; --u-mul:#d95926; --u-mem:#199e70; --u-br:#c98500;
   --warn:#e3a443; --bad:#ef6a6a; --good:#4cc282;
-  --raw:#e66767; --war:#9085e9; --waw:#e07aa4; color-scheme:dark;
+  --raw:#e66767; --s2:#3fb8b0; --war:#9085e9; --waw:#e07aa4; color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --bg:#0e1116; --surface:#161b22; --surface-2:#1c222b; --ink:#e7ebf0; --muted:#97a1ae; --line:#2b333e;
   --accent:#9085e9; --accent-ink:#0e1116;
   --u-alu:#3987e5; --u-mul:#d95926; --u-mem:#199e70; --u-br:#c98500;
   --warn:#e3a443; --bad:#ef6a6a; --good:#4cc282;
-  --raw:#e66767; --war:#9085e9; --waw:#e07aa4; color-scheme:dark;
+  --raw:#e66767; --s2:#3fb8b0; --war:#9085e9; --waw:#e07aa4; color-scheme:dark;
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;
@@ -208,31 +208,54 @@ table.td{border-collapse:separate;border-spacing:0;font-family:var(--f-mono);fon
 .td thead th.cur{background:var(--ink);color:var(--surface)}
 
 /* hazards */
-.arcwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);scrollbar-color:var(--line) transparent}
-.arcwrap svg{display:block;min-width:560px;width:100%;height:auto}
+.arcwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);padding:6px 10px;scrollbar-color:var(--line) transparent}
+.arcwrap svg{display:block;margin:0 auto;max-width:none}
 .arcwrap text{fill:var(--ink);font-family:var(--f-mono);font-size:12px}
 .arcwrap text.m{fill:var(--muted);font-size:10.5px}
-.arcwrap .dep-row{fill:var(--surface,rgba(255,255,255,.025));stroke:var(--line);stroke-width:1}
+.arcwrap .dep-row{fill:var(--surface);stroke:var(--line);stroke-width:1}
 .arcwrap .dep-code{font-size:13px;font-weight:600}
-.arcwrap .dep-edge{fill:none;stroke-width:2.25;stroke-linecap:round;opacity:.94}
-.arcwrap .dep-label-bg{fill:var(--panel);stroke-width:1}
-table.hz{width:100%;border-collapse:collapse;font-size:12.5px}
-.hz th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line);font-weight:600}
-.hz td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-.hz .ty{font-family:var(--f-mono);font-weight:700;font-size:11px;padding:2px 6px;border-radius:4px;border:1.5px solid;white-space:nowrap}
-.ty.RAW{color:var(--raw)} .ty.WAR{color:var(--war)} .ty.WAW{color:var(--waw)} .ty.CTRL{color:var(--u-br)} .ty.STRUCT{color:var(--u-mul)}
-.fix{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;margin-top:3px;font-weight:600}
-.fix.y{background:color-mix(in oklab,var(--good) 16%,var(--surface));color:var(--good)}
-.fix.n{background:color-mix(in oklab,var(--warn) 16%,var(--surface));color:var(--warn)}
-.tblwrap{overflow-x:auto}
-.sols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
-.sol{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface-2)}
-.sol h3{font-size:13.5px;font-stretch:110%;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.sol p{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
-.sol .st{font-family:var(--f-mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;white-space:nowrap}
-.sol .st.on{background:var(--good);color:#fff} .sol .st.off{background:var(--line);color:var(--muted)}
-
-/* bars */
+.arcwrap .dep-badge{fill:var(--surface-2);stroke:var(--line);stroke-width:1}
+.arcwrap text.dep-badge-t{font-size:10px;font-weight:700;fill:var(--muted)}
+.arcwrap .dep-rowg{cursor:default;transition:opacity .12s}
+.arcwrap .dep-rowg.crit .dep-row{stroke:var(--accent);stroke-width:1.75}
+.arcwrap .dep-edge{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.arcwrap .dep-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke}
+.arcwrap .dep-edge-g{transition:opacity .12s}
+.arcwrap .t-RAW .dep-edge{stroke:var(--raw)}
+.arcwrap .t-WAR .dep-edge{stroke:var(--war);stroke-dasharray:6 4}
+.arcwrap .t-WAW .dep-edge{stroke:var(--waw);stroke-dasharray:1.5 4.5}
+.arcwrap .dep-edge-g.crit .dep-edge{stroke-width:3.25}
+.arcwrap svg.focus .dep-edge-g:not(.on){opacity:.1}
+.arcwrap svg.focus .dep-rowg:not(.on){opacity:.4}
+.arcwrap svg.focus .dep-edge-g.on .dep-edge{stroke-width:3}
+.depbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
+.depf{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.depf svg{width:26px;height:8px;flex:none}
+.depf b{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.depf[aria-pressed="false"]{opacity:.5;text-decoration:line-through}
+.depf:hover{border-color:var(--muted)}
+.depkey{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.depkey i{width:14px;height:10px;border:1.75px solid var(--accent);border-radius:3px;display:inline-block}
+.depsum{font-size:12.5px;margin:8px 0 0;color:var(--muted)}
+.depsum b{color:var(--ink)}
+.gbar{display:grid;grid-template-columns:150px minmax(0,1fr) 200px;gap:10px;align-items:center;font-size:12.5px;margin:10px 0}
+@media (max-width:560px){.gbar{grid-template-columns:70px minmax(0,1fr) 124px;font-size:11.5px}}
+.gbar .lb{text-align:right}
+.gbar.cur .lb{font-weight:700}
+.gbar .tr{position:relative;display:flex;flex-direction:column;gap:2px;padding:3px 0;background:color-mix(in oklab,var(--line) 45%,transparent);border-radius:4px}
+.gbar .b{height:9px;border-radius:0 4px 4px 0;min-width:2px}
+.gbar .b.a{background:var(--accent)} .gbar .b.s{background:var(--s2)}
+.gbar .mk{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
+.gbar .vl{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend i.mkk{width:2px;height:14px;border-radius:1px;background:var(--ink)}
+table.hm{border-collapse:separate;border-spacing:2px;font-size:12.5px;font-variant-numeric:tabular-nums;width:100%;max-width:640px}
+.hm th{font-size:11px;color:var(--muted);font-weight:600;padding:5px 8px;text-align:center;white-space:nowrap}
+.hm th.rowh{text-align:right}
+.hm th.curh{color:var(--ink);font-weight:800}
+.hm td{padding:7px 8px;text-align:center;border-radius:5px;color:var(--ink);min-width:74px}
+.hm td b{display:block;font-family:var(--f-mono);font-size:13px}
+.hm td span{font-size:11px;color:var(--muted)}
+.hm td.cur{outline:2px solid var(--ink);outline-offset:-2px}
 .bars{display:flex;flex-direction:column;gap:7px}
 .bar-r{display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:12.5px}
 @media (max-width:560px){.bar-r{grid-template-columns:96px minmax(0,1fr) 84px;font-size:11.5px}}
@@ -311,6 +334,7 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
         <span><i class="usw" style="background:var(--u-br)"></i>Branch</span><input class="num" type="number" min="1" max="2" id="nBR"><span class="hint" style="text-align:center">1</span>
       </div>
       <div class="row" style="margin-top:10px"><span style="flex:1">Issue window (reservation stations)</span><input class="num" type="number" min="2" max="32" id="win"></div>
+      <div class="row" style="margin-top:8px"><span style="flex:1">Reorder buffer entries</span><input class="num" type="number" min="4" max="128" id="rob"></div>
     </section>
 
     <section class="panel">
@@ -383,9 +407,10 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
       </section>
       <section class="panel">
         <h2>Dependency graph</h2>
-        <p class="hint" style="margin:0 0 8px">This graph is source-level: arrows show dependencies in the listing, including lines that a branch path might not execute. True dependencies (RAW) are on the right; false dependencies (WAR and WAW), which renaming can remove, are on the left. The run-specific table below shows stalls that actually occurred.</p>
-        <div class="legend" style="margin-bottom:6px"><span><i style="background:var(--raw)"></i>RAW, solid</span><span><i style="background:var(--war)"></i>WAR, dashed</span><span><i style="background:var(--waw)"></i>WAW, dotted</span></div>
+        <p class="hint" style="margin:0 0 8px">Each row is one instruction; the badge at its right end is the register it writes. Arrows on the <b>right</b> are true dependencies (RAW): they run from the instruction that produces a value to the one that needs it. Arrows on the <b>left</b> are false dependencies (WAR, WAW), which register renaming removes. Hover a row or an arrow to trace it. The graph is drawn from the program listing, so it includes lines a branch might skip.</p>
+        <div class="depbar" id="depFilter"></div>
         <div class="arcwrap" id="arcs"></div>
+        <p class="depsum" id="depSummary"></p>
       </section>
       <section class="panel">
         <h2>Measured stall cycles by cause</h2>
@@ -434,6 +459,18 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
         <p class="hint" style="margin:0 0 10px">Same program, units and hazard solutions; only issue width changes. Speedup is also compared with a non-pipelined processor that completes each instruction before starting the next.</p>
         <div class="bars" id="wBars"></div>
         <div class="tblwrap" style="margin-top:12px"><table class="cmp" id="wTable"></table></div>
+      </section>
+      <section class="panel">
+        <h2>Why the speedup stops growing</h2>
+        <p class="hint" style="margin:0 0 10px">Speedup over the 1-issue pipeline at each width. The first bar keeps your execution units fixed. The second gives every width at least that many units of each type, so hardware is no longer the limit. The black line is the best any processor could do at that width: unlimited units and perfect branch prediction, limited only by the program's true dependencies.</p>
+        <div class="legend" style="margin-bottom:4px"><span><i style="background:var(--accent)"></i>Your units</span><span><i style="background:var(--s2)"></i>Units scaled with width</span><span><i class="mkk"></i>Best possible (dependency limit)</span></div>
+        <div id="limBars"></div>
+      </section>
+      <section class="panel">
+        <h2>Issue width × execution units</h2>
+        <p class="hint" style="margin:0 0 10px">Every combination re-simulated on this program. "2 units" means 2 ALUs, 2 multipliers, 2 load/store units and 2 branch units. Each cell shows speedup over the top-left cell (1-issue, 1 unit of each) and the cycle count. A stronger colour means faster.</p>
+        <div class="tblwrap"><table class="hm" id="hmTable"></table></div>
+        <p class="hint" id="hmHint" style="margin:8px 0 0"></p>
       </section>
       <section class="panel">
         <h2>Effect of each hazard solution</h2>
@@ -583,10 +620,14 @@ function parse(src){
 /* ================= FUNCTIONAL EXECUTION (gives the real branch outcomes) ================= */
 function execute(prog){
   const R=new Array(16).fill(0), M=Array.from({length:64},(_,i)=>i+1), tr=[]; let pc=0, trunc=false;
+  const lastW=new Array(16).fill(-1), lastStore={};   // who last wrote each register / memory word (trace index)
   const ad=x=>((x%64)+64)%64;
   while(pc>=0&&pc<prog.length){
     if(tr.length>=400){trunc=true;break;}
     const I=prog[pc], a=R[I.srcs[0]]|0, b=R[I.srcs[1]]|0; let res=null,taken=false;
+    const deps=[]; I.srcs.forEach(r=>{if(r&&lastW[r]>=0&&!deps.includes(lastW[r])) deps.push(lastW[r]);});
+    if(I.op==='LW'){const w=lastStore[ad(a+I.imm)]; if(w!==undefined&&!deps.includes(w)) deps.push(w);}
+    else if(I.op==='SW') lastStore[ad(b+I.imm)]=tr.length;
     switch(I.op){
       case'ADD':res=a+b;break;case'SUB':res=a-b;break;case'AND':res=a&b;break;case'OR':res=a|b;break;
       case'XOR':res=a^b;break;case'SLT':res=a<b?1:0;break;case'ADDI':res=a+I.imm;break;case'SUBI':res=a-I.imm;break;
@@ -594,8 +635,8 @@ function execute(prog){
       case'DIV':res=b===0?0:Math.trunc(a/b);break;case'LW':res=M[ad(a+I.imm)];break;case'SW':M[ad(b+I.imm)]=a;break;
       case'BEQ':taken=a===b;break;case'BNE':taken=a!==b;break;case'BLT':taken=a<b;break;case'J':taken=true;break;
     }
-    if(I.dest&&res!==null) R[I.dest]=res|0;
-    tr.push({pc,taken,result:res|0});
+    if(I.dest&&res!==null){R[I.dest]=res|0; lastW[I.dest]=tr.length;}
+    tr.push({pc,taken,result:res|0,deps});
     if(I.op==='HALT') break;
     pc=taken?I.target:pc+1;
   }
@@ -615,7 +656,7 @@ function simulate(prog,trace,cfg){
   let seq=0,tracePos=0,wrongPC=null,fetchBlock=null,cycle=0;
   let regWriter={}; const ctr={}; const regs=new Array(16).fill(0);
   let phys=16; const archMap={}; for(let r=0;r<16;r++) archMap[r]='P'+r; let rmap={...archMap};
-  const st={RAW:0,WAR:0,WAW:0,STRUCT:0,WIDTH:0,ORDER:0,MEMORD:0,FULL:0,CTRL:0};
+  const st={RAW:0,WAR:0,WAW:0,STRUCT:0,WIDTH:0,ORDER:0,MEMORD:0,FULL:0,CTRL:0,ROBFULL:0};
   const stByType={ALU:0,MUL:0,MEM:0,BR:0};
   let mispred=0,branches=0,flushedTotal=0,committed=0,busyUnitCycles=0,issuedTotal=0;
   const unitBusy={}; units.forEach(u=>unitBusy[u.name]=0);
@@ -714,15 +755,21 @@ function simulate(prog,trace,cfg){
     if(ID.length){ID.forEach(x=>reasons[x.id]={k:'FULL',s:'issue queue full',m:`${tag(x)} cannot enter the full issue queue.`}); st.FULL+=ID.length;}
 
     /* 5. IF → ID (decode + rename) */
-    const dec=[];
-    while(IF.length&&ID.length<W&&IF[0].ifC<cycle){
-      const x=IF.shift(); x.idC=cycle;
+    const dec=[], robSize=cfg.rob??64; let robUsed=inflight.filter(x=>x.decoded).length;
+    while(IF.length&&ID.length<W&&IF[0].ifC<cycle&&robUsed<robSize){
+      const x=IF.shift(); robUsed++; x.idC=cycle;
       x.prod=x.srcs.filter((r,i,a)=>r&&a.indexOf(r)===i).map(r=>({r,p:regWriter[r]||null}));
       x.psrc=x.srcs.map(r=>r?rmap[r]:'P0');
       if(x.dest){regWriter[x.dest]=x; if(cfg.rename){x.pdest='P'+(phys++); rmap[x.dest]=x.pdest;}}
       x.decoded=true; ID.push(x); dec.push(x);
     }
     if(dec.length&&cfg.rename){const rn=dec.filter(x=>x.pdest); if(rn.length) ev.push({k:'info',m:`Rename: ${rn.map(x=>`${tag(x)} ${R(x.dest)}→${x.pdest}`).join(', ')}.`});}
+    if(IF.length&&ID.length<W&&IF[0].ifC<cycle&&robUsed>=robSize){
+      const held=IF.filter(x=>x.ifC<cycle);
+      held.forEach(x=>reasons[x.id]={k:'ROBFULL',s:'reorder buffer full',m:`${tag(x)} cannot be decoded: all ${robSize} reorder buffer entries are in use.`});
+      st.ROBFULL+=held.length;
+      ev.push({k:'stall',m:`Decode stalled: the reorder buffer (${robSize} entries) is full. Older instructions must commit first.`});
+    }
 
     /* 6. fetch */
     const fet=[];
@@ -777,6 +824,24 @@ function simulate(prog,trace,cfg){
   return {all,snaps,units,unitBusy,cycles,committed,ipc:committed/Math.max(1,cycles),
     util:busyUnitCycles/Math.max(1,totalUnits*cycles),issueUtil:issuedTotal/Math.max(1,W*cycles),
     st,stByType,mispred,branches,flushedTotal,limit:cycle>=LIMIT};
+}
+
+/* ================= BEST POSSIBLE SCHEDULE =================
+   Fewest cycles any processor of this kind could need: unlimited units, perfect branch prediction,
+   forwarding and renaming. Only true (RAW) dependencies and EX latencies remain. With `width`, at most
+   that many instructions enter per cycle. A lone instruction takes 5 cycles, so total = longest chain + 4. */
+function idealSchedule(prog,trace,cfg,width){
+  const fin=[],pred=[];
+  trace.forEach((t,i)=>{
+    let start=0,p=-1;
+    (t.deps||[]).forEach(d=>{if(fin[d]>start){start=fin[d];p=d;}});
+    if(width&&Math.floor(i/width)>start){start=Math.floor(i/width);p=-1;}
+    const I=prog[t.pc]; fin.push(start+(I.type==='BR'?1:cfg.lat[I.type])); pred.push(p);
+  });
+  let critical=0,end=-1; fin.forEach((f,i)=>{if(f>critical){critical=f;end=i;}});
+  const path=[]; for(let k=end;k>=0;k=pred[k]) path.unshift(trace[k].pc);
+  const n=trace.length,cycles=n?critical+4:0;
+  return {critical_path:critical,cycles,instructions:n,ipc:n/Math.max(1,cycles),ilp:n/Math.max(1,critical),path};
 }
 
 /* ================= STATIC HAZARD ANALYSIS ================= */
@@ -849,7 +914,7 @@ function unsafeDataResults(prog,s,expected){
 }
 
 /* ================= STATE ================= */
-const DEF={width:2,units:{ALU:2,MUL:1,MEM:1,BR:1},lat:{ALU:1,MUL:3,MEM:2},fwd:true,rename:false,ooo:false,pipe:false,bp:'2bit',window:8};
+const DEF={width:2,units:{ALU:2,MUL:1,MEM:1,BR:1},lat:{ALU:1,MUL:3,MEM:2},fwd:true,rename:false,ooo:false,pipe:false,bp:'2bit',window:8,rob:64};
 let cfg=JSON.parse(JSON.stringify(DEF));
 let prog=[],trace=[],trunc=false,sim=null,cur=0,timer=null,selId=null,view='live',finalState=null,errorReqN=0;
 const $=s=>document.querySelector(s);
@@ -907,6 +972,7 @@ document.querySelectorAll('#width button').forEach(b=>b.onclick=()=>{cfg.width=+
 TYPES.forEach(t=>{ $('#n'+t).onchange=e=>{cfg.units[t]=clamp(+e.target.value,1,+e.target.max);syncControls();rerun();};
   if(t!=='BR') $('#l'+t).onchange=e=>{cfg.lat[t]=clamp(+e.target.value,1,+e.target.max);syncControls();rerun();}; });
 $('#win').onchange=e=>{cfg.window=clamp(+e.target.value,2,32);syncControls();rerun();};
+$('#rob').onchange=e=>{cfg.rob=clamp(+e.target.value,4,128);syncControls();rerun();};
 [['oFwd','fwd'],['oRen','rename'],['oOoo','ooo'],['oPipe','pipe']].forEach(([id,k])=>$('#'+id).onchange=e=>{cfg[k]=e.target.checked;rerun();});
 $('#oBp').onchange=e=>{cfg.bp=e.target.value;rerun();};
 $('#oErr').onchange=()=>{
@@ -920,6 +986,7 @@ function clamp(v,a,b){return isNaN(v)?a:Math.max(a,Math.min(b,v));}
 function syncControls(){
   document.querySelectorAll('#width button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.w===cfg.width));
   TYPES.forEach(t=>{$('#n'+t).value=cfg.units[t]; if(t!=='BR') $('#l'+t).value=cfg.lat[t];});
+  if(cfg.rob==null) cfg.rob=64; $('#rob').value=cfg.rob;
   $('#win').value=cfg.window; $('#oFwd').checked=cfg.fwd; $('#oRen').checked=cfg.rename; $('#oOoo').checked=cfg.ooo; $('#oPipe').checked=cfg.pipe; $('#oBp').value=cfg.bp;
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
@@ -949,6 +1016,7 @@ function pause(){ clearInterval(timer); timer=null; $('#playTxt').textContent='P
 /* ================= BACKEND =================
    When the page is served by the Python backend, every run is computed by POST /api/simulate.
    Opened as a plain file (or on GitHub Pages) it falls back to the same engine in JavaScript. */
+const HOSTED_API='';   // URL of a deployed backend (see docs/Deploying.md); empty = none
 let API=null, cmp=null, reqN=0;
 const post=(p,body)=>fetch(API+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function setEngine(){
@@ -957,8 +1025,12 @@ function setEngine(){
   $('#beTools').hidden=!on; $('#expPanel').hidden=!on;
 }
 async function detectBackend(){
-  const base=location.protocol.startsWith('http')?'':'http://127.0.0.1:8000';
-  try{const r=await fetch(base+'/api/health',{signal:AbortSignal.timeout(1500)}); if(r.ok&&(await r.json()).engine==='python') API=base;}catch(e){}
+  // Order: ?api=URL in the address, then this server (or localhost for a file), then the hosted backend if one is set.
+  const asked=new URLSearchParams(location.search).get('api');
+  const bases=[asked&&asked.replace(/\/+$/,''),location.protocol.startsWith('http')?'':'http://127.0.0.1:8000',HOSTED_API||null].filter(b=>b!=null);
+  for(const base of bases){
+    try{const r=await fetch(base+'/api/health',{signal:AbortSignal.timeout(base===''?1500:6000)}); if(r.ok&&(await r.json()).engine==='python'){API=base;break;}}catch(e){}
+  }
   setEngine(); if(API!==null) loadExperiments();
 }
 function hydrate(d){
@@ -1226,30 +1298,84 @@ function markTiming(){
   lastMark=cur;
 }
 
+/* ================= DEPENDENCY GRAPH =================
+   Instructions are rows. RAW arrows run in lanes on the right, WAR/WAW on the left. Each arrow gets its
+   own lane where it would otherwise overlap another, shortest arrows closest to the code. An arrow leaves
+   the lower half of its source row and enters the upper half of its target row. */
+const depShow={RAW:true,WAR:true,WAW:true};
+let lastHz=[];
+function assignLanes(es){
+  const lanes=[];
+  es.slice().sort((a,b)=>(a.j-a.i)-(b.j-b.i)||a.i-b.i).forEach(e=>{
+    let l=0; while(lanes[l]&&lanes[l].some(o=>e.i<o.j&&e.j>o.i)) l++;
+    (lanes[l]=lanes[l]||[]).push(e); e.lane=l;
+  });
+  return lanes.length;
+}
+function renderDepGraph(hz){
+  lastHz=hz;
+  const all=hz.filter(h=>h.t!=='CTRL'), edges=all.filter(h=>depShow[h.t]).map(h=>({...h}));
+  const count=t=>all.filter(h=>h.t===t).length;
+  const ideal=idealSchedule(prog,trace,cfg);
+  const crit=new Set(ideal.path), critPairs=new Set(ideal.path.slice(1).map((pc,k)=>ideal.path[k]+'>'+pc));
+
+  // filter buttons double as the legend
+  const names={RAW:'RAW · true dependency',WAR:'WAR · false dependency',WAW:'WAW · false dependency'}, dash={RAW:'',WAR:'6 4',WAW:'1.5 4.5'};
+  $('#depFilter').innerHTML=['RAW','WAR','WAW'].map(t=>`<button class="depf" data-t="${t}" aria-pressed="${depShow[t]}" title="Show or hide ${t} arrows"><svg viewBox="0 0 26 8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" style="stroke:var(--${t.toLowerCase()});stroke-width:2.5;stroke-linecap:round;stroke-dasharray:${dash[t]}"/></svg>${names[t]} <b>${count(t)}</b></button>`).join('')+
+    `<span class="depkey"><i></i>on the longest dependency chain</span>`;
+  $('#depFilter').querySelectorAll('.depf').forEach(b=>b.onclick=()=>{depShow[b.dataset.t]=!depShow[b.dataset.t]; renderDepGraph(lastHz);});
+
+  const n=prog.length, RH=36, BH=26, top=10, laneW=14, gap=20, r=5;
+  const maxChars=Math.max(12,...prog.map(I=>I.text.length));
+  const boxW=Math.round(46+maxChars*7.9+54);
+  const nR=assignLanes(edges.filter(h=>h.t==='RAW')), nL=assignLanes(edges.filter(h=>h.t!=='RAW'));
+  const side=k=>k?gap+(k-1)*laneW+14:14;
+  const sideW=Math.max(side(nL),side(nR));          // same on both sides so the code column stays centred
+  const bx=sideW, W=sideW*2+boxW, H=top*2+n*RH;
+  const y=i=>top+i*RH+RH/2;
+  const what={RAW:h=>`RAW: I${h.j+1} reads R${h.r}, which I${h.i+1} writes. I${h.j+1} must wait for the value.`,
+    WAR:h=>`WAR: I${h.j+1} overwrites R${h.r}, which earlier I${h.i+1} still has to read.`,
+    WAW:h=>`WAW: I${h.i+1} and I${h.j+1} both write R${h.r}. The final value must come from I${h.j+1}.`};
+  let rows='',paths='';
+  prog.forEach((I,i)=>{
+    rows+=`<g class="dep-rowg${crit.has(i)?' crit':''}" data-row="${i}"><rect class="dep-row" x="${bx}" y="${y(i)-BH/2}" width="${boxW}" height="${BH}" rx="6"/>`+
+      `<rect x="${bx+1}" y="${y(i)-BH/2+4}" width="4" height="${BH-8}" rx="2" style="fill:var(--u-${I.type.toLowerCase()})"/>`+
+      `<text class="m" x="${bx+13}" y="${y(i)+4}">I${i+1}</text><text class="dep-code" x="${bx+46}" y="${y(i)+4.5}">${esc(I.text)}</text>`+
+      (I.dest?`<rect class="dep-badge" x="${bx+boxW-42}" y="${y(i)-8}" width="34" height="16" rx="8"/><text class="dep-badge-t" x="${bx+boxW-25}" y="${y(i)+3.5}" text-anchor="middle">R${I.dest}</text>`:'')+`</g>`;
+  });
+  edges.forEach((h,k)=>{
+    const raw=h.t==='RAW', sgn=raw?1:-1, x0=raw?bx+boxW:bx, xl=x0+sgn*(gap+h.lane*laneW);
+    const y1=y(h.i)+5, y2=y(h.j)-5;
+    const d=`M${x0} ${y1}H${xl-sgn*r}Q${xl} ${y1} ${xl} ${y1+r}V${y2-r}Q${xl} ${y2} ${xl-sgn*r} ${y2}H${x0+sgn*3}`;
+    paths+=`<g class="dep-edge-g t-${h.t}${raw&&critPairs.has(h.i+'>'+h.j)?' crit':''}" data-i="${h.i}" data-j="${h.j}" data-k="${k}"><path class="dep-edge" d="${d}" marker-end="url(#ar-${h.t})"/><path class="dep-hit" d="${d}"/></g>`;
+  });
+  const defs=`<defs>${['RAW','WAR','WAW'].map(t=>`<marker id="ar-${t}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0.5L10 5L0 9.5z" style="fill:var(--${t.toLowerCase()})"/></marker>`).join('')}</defs>`;
+  $('#arcs').innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Instruction dependency graph"><title>Instruction dependencies</title><desc>Each row is an instruction. Arrows on the right are true dependencies, arrows on the left are false dependencies.</desc>${defs}${paths}${rows}</svg>`;
+
+  // hover: trace one row's arrows, or one arrow
+  const svg=$('#arcs svg'), rowEls=[...svg.querySelectorAll('.dep-rowg')], edgeEls=[...svg.querySelectorAll('.dep-edge-g')];
+  const clear=()=>{svg.classList.remove('focus'); svg.querySelectorAll('.on').forEach(e=>e.classList.remove('on')); hideTip();};
+  rowEls.forEach((g,i)=>{
+    g.onmouseenter=()=>{svg.classList.add('focus'); g.classList.add('on');
+      edgeEls.forEach(e=>{if(+e.dataset.i===i||+e.dataset.j===i){e.classList.add('on'); rowEls[+e.dataset.i].classList.add('on'); rowEls[+e.dataset.j].classList.add('on');}});};
+    g.onmouseleave=clear;
+  });
+  edgeEls.forEach(e=>{const h=edges[+e.dataset.k];
+    e.onmouseenter=ev=>{svg.classList.add('focus'); e.classList.add('on'); rowEls[h.i].classList.add('on'); rowEls[h.j].classList.add('on'); showTip(ev,esc(what[h.t](h)));};
+    e.onmousemove=moveTip; e.onmouseleave=clear;
+  });
+
+  // one-line summary under the graph
+  const chain=ideal.path.map(pc=>'I'+(pc+1)), shown=chain.length>12?[...chain.slice(0,5),'…',...chain.slice(-4)]:chain;
+  $('#depSummary').innerHTML=all.length?
+    `Longest dependency chain: <b class="mono">${shown.join(' → ')}</b> (${ideal.critical_path} execute cycle${ideal.critical_path===1?'':'s'}). No processor can finish this run in fewer than <b>${ideal.cycles}</b> cycles; this setup takes <b>${sim.cycles}</b>.`:
+    `No instruction depends on another, so they can all execute in parallel. Best possible: <b>${ideal.cycles}</b> cycles; this setup takes <b>${sim.cycles}</b>.`;
+}
+
 /* ================= HAZARDS VIEW ================= */
 function renderHazards(){
-  const hz=staticHazards(prog), edges=hz.filter(h=>h.t!=='CTRL');
-  const n=prog.length, RH=34, top=16, codeX=174, pad=12, rowH=25;
-  const y=i=>top+i*RH+RH/2;
-  const maxChars=Math.max(12,...prog.map(I=>I.text.length));
-  const rightX=codeX+maxChars*7.9+pad;
-  const leftCount=edges.filter(h=>h.t!=='RAW').length, rightCount=edges.filter(h=>h.t==='RAW').length;
-  const leftSpan=Math.min(150,48+Math.max(0,leftCount-1)*12), rightSpan=Math.min(150,48+Math.max(0,rightCount-1)*12);
-  const leftX=codeX-12, H=top*2+n*RH+4, W=Math.max(560,rightX+rightSpan+34);
-  const sty={RAW:['var(--raw)',''],WAR:['var(--war)','6 4'],WAW:['var(--waw)','2 3']};
-  const lanes={RAW:0,WAR:0,WAW:0};
-  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Instruction dependency graph"><title>Instruction dependencies</title><desc>Each row is an instruction. Arrows point from the producing or reading instruction to the dependent instruction.</desc>`;
-  prog.forEach((I,i)=>{svg+=`<rect class="dep-row" x="${leftX}" y="${y(i)-rowH/2}" width="${rightX-leftX+12}" height="${rowH}" rx="5"/>`;});
-  edges.forEach(h=>{
-    const [col,dash]=sty[h.t], lane=lanes[h.t]++, raw=h.t==='RAW', sgn=raw?1:-1;
-    const x0=raw?rightX:leftX, bend=Math.min(150,48+lane*12), x1=x0+sgn*bend;
-    const y1=y(h.i), y2=y(h.j), labelX=x0+sgn*(bend*.72), labelY=(y1+y2)/2;
-    svg+=`<path class="dep-edge" d="M${x0} ${y1} C ${x1} ${y1}, ${x1} ${y2}, ${x0} ${y2}" stroke="${col}" stroke-dasharray="${dash}" marker-end="url(#ar-${h.t})"/>`;
-    svg+=`<rect class="dep-label-bg" x="${labelX-13}" y="${labelY-8}" width="26" height="16" rx="7" stroke="${col}"/><text x="${labelX}" y="${labelY+3.5}" text-anchor="middle" style="fill:${col};font-size:9px;font-weight:700">R${esc(h.r)}</text>`;
-  });
-  prog.forEach((I,i)=>{svg+=`<text x="${codeX-22}" y="${y(i)+4}" text-anchor="end" class="m">I${i+1}</text><text x="${codeX}" y="${y(i)+4}" class="dep-code">${esc(I.text)}</text>`;});
-  svg+=`<defs>${Object.entries(sty).map(([k,[c]])=>`<marker id="ar-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')}</defs></svg>`;
-  $('#arcs').innerHTML=svg;
+  const hz=staticHazards(prog);
+  renderDepGraph(hz);
 
   // hazard table
   const raw=t=>t==='RAW', rows=[];
@@ -1269,7 +1395,7 @@ function renderHazards(){
   renderDiagnosis();
 
   // stall bars
-  const S=sim.st, items=[['RAW (true data dependency)',S.RAW],['WAR (false dependency)',S.WAR],['WAW (false dependency)',S.WAW],['Structural (unit busy)',S.STRUCT],['Control (fetch waits for branch)',S.CTRL],['Flushed (mispredicted branch)',sim.flushedTotal],['In-order issue blocking',S.ORDER],['Issue width used up',S.WIDTH],['Memory ordering',S.MEMORD],['Issue queue full',S.FULL]];
+  const S=sim.st, items=[['RAW (true data dependency)',S.RAW],['WAR (false dependency)',S.WAR],['WAW (false dependency)',S.WAW],['Structural (unit busy)',S.STRUCT],['Control (fetch waits for branch)',S.CTRL],['Flushed (mispredicted branch)',sim.flushedTotal],['In-order issue blocking',S.ORDER],['Issue width used up',S.WIDTH],['Memory ordering',S.MEMORD],['Issue queue full',S.FULL],['Reorder buffer full',S.ROBFULL||0]];
   bars($('#stallBars'),items.map(([l,v])=>({l,v,vl:v,tip:`${l}: ${v}`})));
 
   // solution cards
@@ -1312,6 +1438,7 @@ function renderDiagnosis(){
   if(!cfg.rename&&(sim.st.WAR+sim.st.WAW)) fixes.push({name:'Enable register renaming',over:{rename:true}});
   if(!cfg.ooo&&sim.st.ORDER) fixes.push({name:'Enable out-of-order issue',over:{ooo:true}});
   if(!cfg.pipe&&sim.st.STRUCT) fixes.push({name:'Pipeline multi-cycle units',over:{pipe:true}});
+  if(sim.st.ROBFULL&&(cfg.rob??64)<128) fixes.push({name:'Double the reorder buffer',over:{rob:Math.min(128,(cfg.rob??64)*2)}});
   if(cfg.bp==='stall'&&sim.st.CTRL) fixes.push({name:'Use the 2-bit branch predictor',over:{bp:'2bit'}});
   TYPES.forEach(t=>{if(sim.stByType[t]&&cfg.units[t]<4) fixes.push({name:`Add one ${UNAME[t]} unit`,over:{units:{[t]:cfg.units[t]+1}}});});
   const measured=fixes.map(f=>{const cycles=runWith(f.over).cycles;return {...f,cycles,saved:sim.cycles-cycles};});
@@ -1333,12 +1460,18 @@ function runWith(over){
   });
   return simulate(prog,trace,c);
 }
+function localSweep(){
+  const widths=[1,2,4,8],units=[1,2,3,4],cells=[];
+  units.forEach(k=>widths.forEach(w=>{const u={};TYPES.forEach(t=>u[t]=k);const r=runWith({width:w,units:u});cells.push({w,k,cycles:r.cycles,ipc:r.ipc});}));
+  cells.forEach(c=>c.speedup=cells[0].cycles/c.cycles);
+  return {widths,units,cells};
+}
 function nonPipelinedCycles(){
   return trace.reduce((n,t)=>{const I=prog[t.pc];return n+3+(I.type==='BR'?1:cfg.lat[I.type]);},0);
 }
 function csvText(rows){return rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');}
 function localReportCSV(){
-  const nonpipe=nonPipelinedCycles(),rows=[['Superscalar simulator run report',new Date().toISOString()],['Completion',trunc?'Partial: 400-instruction trace limit':sim.limit?'Partial: 4,000-cycle scheduler limit':'Complete'],['Hardware configuration',JSON.stringify(cfg)],[],['Metric','Value'],['Total cycles',sim.cycles],['Instructions committed',sim.committed],['CPI',sim.cycles/Math.max(1,sim.committed)],['IPC',sim.ipc],['Non-pipelined cycles',nonpipe],['Speedup vs non-pipelined',nonpipe/Math.max(1,sim.cycles)],['Unit utilization',sim.util],['Issue slot use',sim.issueUtil],['Trace truncated',trunc?'yes':'no'],['Cycle limit reached',sim.limit?'yes':'no'],[],['Stall reason','Instruction-cycle slots']];
+  const nonpipe=nonPipelinedCycles(),rows=[['Superscalar simulator run report',new Date().toISOString()],['Completion',trunc?'Partial: 400-instruction trace limit':sim.limit?'Partial: 4,000-cycle scheduler limit':'Complete'],['Hardware configuration',JSON.stringify(cfg)],[],['Metric','Value'],['Total cycles',sim.cycles],['Instructions committed',sim.committed],['CPI',sim.cycles/Math.max(1,sim.committed)],['IPC',sim.ipc],['Non-pipelined cycles',nonpipe],['Speedup vs non-pipelined',nonpipe/Math.max(1,sim.cycles)],['Best possible cycles (dependency limit)',idealSchedule(prog,trace,cfg).cycles],['Unit utilization',sim.util],['Issue slot use',sim.issueUtil],['Trace truncated',trunc?'yes':'no'],['Cycle limit reached',sim.limit?'yes':'no'],[],['Stall reason','Instruction-cycle slots']];
   Object.entries(sim.st).forEach(([k,v])=>rows.push([k,v]));
   rows.push([],['Issue width','Cycles','IPC','CPI','Speedup vs 1-issue','Speedup vs non-pipelined','Unit utilization','Issue slot use']);
   const widths=[1,2,4,8].map(w=>({w,r:runWith({width:w})})),base=widths[0].r.cycles;
@@ -1380,20 +1513,38 @@ function renderPerf(){
   const nonpipe=cmp?cmp.nonpipelined:{cycles:nonPipelinedCycles(),instructions:trace.length};
   const widths=cmp?cmp.widths:[1,2,4,8].map(w=>({w,r:runWith({width:w})}));
   const base=widths[0].r.cycles;
-  widths.forEach(x=>{x.speedup=base/x.r.cycles;x.speedup_vs_nonpipelined=nonpipe.cycles/x.r.cycles;x.efficiency=x.speedup/x.w;});
+  widths.forEach(x=>{x.speedup=base/x.r.cycles;x.speedup_vs_nonpipelined=nonpipe.cycles/x.r.cycles;x.efficiency=x.speedup/x.w;
+    if(!x.scaled){const units={};TYPES.forEach(t=>units[t]=Math.max(cfg.units[t],x.w));const r=runWith({width:x.w,units});
+      x.scaled={units,cycles:r.cycles,ipc:r.ipc,speedup:base/r.cycles}; x.ideal_cycles=idealSchedule(prog,trace,cfg,x.w).cycles;}});
+  const ideal=(cmp&&cmp.ideal)||idealSchedule(prog,trace,cfg), sweep=(cmp&&cmp.sweep)||localSweep();
   const me=sim, sp=base/me.cycles;
   const brAcc=me.branches?(1-me.mispred/me.branches):null;
   $('#perfStats').innerHTML=[
     ['Total cycles',me.cycles],['Instructions',me.committed],['CPI', (me.cycles/Math.max(1,me.committed)).toFixed(2)],['Throughput (IPC)',me.ipc.toFixed(2)],
     ['Speedup vs 1-issue',sp.toFixed(2)+'×'],['Non-pipelined cycles',nonpipe.cycles],
     ['Speedup vs non-pipelined',(nonpipe.cycles/me.cycles).toFixed(2)+'×'],
+    ['Best possible cycles',ideal.cycles],['Of best possible speed',pct(ideal.cycles/me.cycles)],
     ['Unit utilization',pct(me.util)],['Issue slot use',pct(me.issueUtil)],
     ['Branch accuracy',brAcc==null?'n/a':pct(brAcc)]
   ].map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   bars($('#wBars'),[{l:'Non-pipelined',v:nonpipe.cycles,vl:`${nonpipe.cycles} cyc · 1.00×`,tip:`Non-pipelined: ${nonpipe.cycles} cycles`},...widths.map(({w,r})=>({l:`${w}-issue${w===1?' (scalar)':''}`,v:r.cycles,vl:`${r.cycles} cyc · ${(base/r.cycles).toFixed(2)}×`,cur:w===cfg.width,tip:`${w}-issue: ${r.cycles} cycles, IPC ${r.ipc.toFixed(2)}, speedup ${(base/r.cycles).toFixed(2)}×`}))]);
-  $('#wTable').innerHTML=`<thead><tr><th>Issue width</th><th>Cycles</th><th>CPI</th><th>IPC</th><th>Speedup vs 1-issue</th><th>Speedup vs non-pipelined</th><th>Width efficiency</th><th>Unit util.</th><th>Issue slot use</th></tr></thead><tbody>`+
-    `<tr><td>None</td><td>${nonpipe.cycles}</td><td>${(nonpipe.cycles/nonpipe.instructions).toFixed(2)}</td><td>${(nonpipe.instructions/nonpipe.cycles).toFixed(2)}</td><td>—</td><td>1.00×</td><td>—</td><td>—</td><td>—</td></tr>`+
-    widths.map(({w,r,speedup_vs_nonpipelined,efficiency})=>`<tr class="${w===cfg.width?'cur':''}"><td>${w}</td><td>${r.cycles}</td><td>${(r.cycles/Math.max(1,r.committed)).toFixed(2)}</td><td>${r.ipc.toFixed(2)}</td><td>${(base/r.cycles).toFixed(2)}×</td><td>${speedup_vs_nonpipelined.toFixed(2)}×</td><td>${pct(efficiency)}</td><td>${pct(r.util)}</td><td>${pct(r.issueUtil)}</td></tr>`).join('')+'</tbody>';
+  $('#wTable').innerHTML=`<thead><tr><th>Issue width</th><th>Cycles</th><th>CPI</th><th>IPC</th><th>Speedup vs 1-issue</th><th>Speedup vs non-pipelined</th><th>Width efficiency</th><th>Unit util.</th><th>Issue slot use</th><th>Speedup, units scaled</th><th>Best possible cycles</th></tr></thead><tbody>`+
+    `<tr><td>None</td><td>${nonpipe.cycles}</td><td>${(nonpipe.cycles/nonpipe.instructions).toFixed(2)}</td><td>${(nonpipe.instructions/nonpipe.cycles).toFixed(2)}</td><td>—</td><td>1.00×</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`+
+    widths.map(({w,r,speedup_vs_nonpipelined,efficiency,scaled,ideal_cycles})=>`<tr class="${w===cfg.width?'cur':''}"><td>${w}</td><td>${r.cycles}</td><td>${(r.cycles/Math.max(1,r.committed)).toFixed(2)}</td><td>${r.ipc.toFixed(2)}</td><td>${(base/r.cycles).toFixed(2)}×</td><td>${speedup_vs_nonpipelined.toFixed(2)}×</td><td>${pct(efficiency)}</td><td>${pct(r.util)}</td><td>${pct(r.issueUtil)}</td><td>${scaled.speedup.toFixed(2)}×</td><td>${ideal_cycles}</td></tr>`).join('')+'</tbody>';
+  // speedup: fixed units vs scaled units vs the dependency limit
+  const lmax=Math.max(1,...widths.map(x=>Math.max(x.speedup,x.scaled.speedup,base/x.ideal_cycles)));
+  $('#limBars').innerHTML=widths.map(x=>{const best=base/x.ideal_cycles;
+    return `<div class="gbar${x.w===cfg.width?' cur':''}" data-tip="${esc(`${x.w}-issue: ${x.speedup.toFixed(2)}× with your units (${x.r.cycles} cycles), ${x.scaled.speedup.toFixed(2)}× with ${TYPES.map(t=>x.scaled.units[t]+' '+UNAME[t]).join(', ')} (${x.scaled.cycles} cycles), best possible ${best.toFixed(2)}× (${x.ideal_cycles} cycles)`)}"><span class="lb">${x.w}-issue</span><span class="tr"><span class="b a" style="width:${(x.speedup/lmax*100).toFixed(1)}%"></span><span class="b s" style="width:${(x.scaled.speedup/lmax*100).toFixed(1)}%"></span><span class="mk" style="left:${(best/lmax*100).toFixed(1)}%"></span></span><span class="vl">${x.speedup.toFixed(2)}× · ${x.scaled.speedup.toFixed(2)}× · best ${best.toFixed(2)}×</span></div>`;}).join('');
+  $('#limBars').querySelectorAll('.gbar').forEach(g=>{g.onmouseenter=e=>showTip(e,esc(g.dataset.tip));g.onmousemove=moveTip;g.onmouseleave=hideTip;});
+  // heatmap: issue width x units of every type
+  const smax=Math.max(...sweep.cells.map(c=>c.speedup)), smin=Math.min(...sweep.cells.map(c=>c.speedup));
+  const sameUnits=TYPES.every(t=>cfg.units[t]===cfg.units.ALU)?cfg.units.ALU:null;
+  $('#hmTable').innerHTML=`<thead><tr><th class="rowh">Units of each type</th>${sweep.widths.map(w=>`<th class="${w===cfg.width?'curh':''}">${w}-issue</th>`).join('')}</tr></thead><tbody>`+
+    sweep.units.map(k=>`<tr><th class="rowh${k===sameUnits?' curh':''}">${k} unit${k>1?'s':''}</th>${sweep.widths.map(w=>{const c=sweep.cells.find(q=>q.w===w&&q.k===k), p=6+40*(c.speedup-smin)/((smax-smin)||1);
+      return `<td class="${k===sameUnits&&w===cfg.width?'cur':''}" style="background:color-mix(in oklab,var(--accent) ${p.toFixed(0)}%,var(--surface))" data-tip="${w}-issue with ${k} unit${k>1?'s':''} of each type: ${c.cycles} cycles, IPC ${c.ipc.toFixed(2)}, ${c.speedup.toFixed(2)}× faster than 1-issue with 1 unit"><b>${c.speedup.toFixed(2)}×</b><span>${c.cycles} cyc</span></td>`;}).join('')}</tr>`).join('')+'</tbody>';
+  $('#hmTable').querySelectorAll('td').forEach(td=>{td.onmouseenter=e=>showTip(e,esc(td.dataset.tip));td.onmousemove=moveTip;td.onmouseleave=hideTip;});
+  const bestCell=sweep.cells.reduce((a,c)=>c.cycles<a.cycles||(c.cycles===a.cycles&&c.w*c.k<a.w*a.k)?c:a);
+  $('#hmHint').textContent=`Cheapest setup that reaches the fastest time (${bestCell.cycles} cycles): ${bestCell.w}-issue with ${bestCell.k} unit${bestCell.k>1?'s':''} of each type. Anything wider or larger adds hardware without saving a cycle.`+(sameUnits==null?' Your current setup mixes unit counts, so it is not one of these cells.':'');
   const none={fwd:false,rename:false,ooo:false,pipe:false,bp:'stall'};
   const hasBr=prog.some(I=>I.kind==='B');
   const solCfgs=[['No solutions (stall only)',none],['+ Forwarding',{...none,fwd:true}],['+ Renaming',{...none,rename:true}],['+ Out-of-order',{...none,ooo:true}],['+ Pipelined units',{...none,pipe:true}]];
@@ -1410,6 +1561,8 @@ function renderPerf(){
   $('#insight').innerHTML=`Going from 1-issue to 4-issue gives <b>${(base/w4.cycles).toFixed(2)}×</b> speedup, not the ideal 4×. `+
     (causes[0][1]?`In the current setup the biggest limit is <b>${causes[0][0]}</b> (${causes[0][1]} stall slots). `:'This program has almost no hazards, so it scales well with issue width. ')+
     `Turning on every hazard solution cuts the run from <b>${nn.cycles}</b> to <b>${all.cycles}</b> cycles at ${cfg.width}-issue. `+
+    `The program's own dependencies allow at best <b>${ideal.cycles}</b> cycles (longest chain: ${ideal.critical_path} execute cycle${ideal.critical_path===1?'':'s'}); this setup reaches <b>${pct(ideal.cycles/me.cycles)}</b> of that speed. `+
+    `With units scaled to match, 8-issue reaches <b>${widths[widths.length-1].scaled.speedup.toFixed(2)}×</b> instead of ${widths[widths.length-1].speedup.toFixed(2)}×. `+
     `Extra issue width only helps when the program has independent instructions (instruction-level parallelism) and the hardware has enough units to run them.`;
   renderILP();
 }
@@ -1443,7 +1596,7 @@ function moveTip(e){const x=Math.min(e.clientX+14,innerWidth-310), y=e.clientY+1
 function hideTip(){tip.classList.remove('on');}
 
 /* ================= BOOT ================= */
-try{const v=localStorage.getItem('ss-view'); if(v&&v!=='live') document.querySelector(`.tabs button[data-v="${v}"]`)?.click();}catch(e){}
+try{const h=location.hash.slice(1), v=['timing','hazards','perf'].includes(h)?h:localStorage.getItem('ss-view'); if(v&&v!=='live') document.querySelector(`.tabs button[data-v="${v}"]`)?.click();}catch(e){}
 sel.value='Hazard showcase'; $('#src').value=SAMPLES['Hazard showcase'];
 syncControls(); detectBackend().then(async()=>{ await load(); if(sim) go(5,false); });
 </script>

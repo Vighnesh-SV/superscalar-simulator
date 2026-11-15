@@ -1,6 +1,6 @@
 """Static hazard analysis and performance comparisons."""
 from .assembler import parse, execute
-from .scheduler import simulate, summary, make_config, UNAME
+from .scheduler import simulate, summary, make_config, TYPES, UNAME
 
 NO_SOLUTIONS = {'fwd': False, 'rename': False, 'ooo': False, 'pipe': False, 'bp': 'stall'}
 ALL_SOLUTIONS = {'fwd': True, 'rename': True, 'ooo': True, 'pipe': True, 'bp': '2bit'}
@@ -47,6 +47,53 @@ def dependency_graph(prog):
     return {'nodes': nodes, 'edges': edges}
 
 
+def ideal_schedule(prog, trace, cfg, width=None):
+    """Fewest cycles any processor of this kind could need for this run.
+
+    Assumes unlimited execution units, perfect branch prediction, forwarding and
+    renaming, so the only things left are the true (RAW) dependencies and each
+    instruction's EX latency. With `width`, at most that many instructions can
+    enter per cycle. A lone instruction takes 5 cycles (IF ID IS EX WB), so the
+    total is the longest dependency chain plus 4.
+    """
+    fin, pred = [], []
+    for i, t in enumerate(trace):
+        start, p = 0, -1
+        for d in t['deps']:
+            if fin[d] > start:
+                start, p = fin[d], d
+        if width and i // width > start:
+            start, p = i // width, -1
+        I = prog[t['pc']]
+        fin.append(start + (1 if I['type'] == 'BR' else cfg['lat'][I['type']]))
+        pred.append(p)
+    critical, end = 0, -1
+    for i, f in enumerate(fin):
+        if f > critical:
+            critical, end = f, i
+    path = []                          # program counters along the longest chain
+    while end >= 0:
+        path.insert(0, trace[end]['pc'])
+        end = pred[end]
+    n = len(trace)
+    cycles = critical + 4 if n else 0
+    return {'critical_path': critical, 'cycles': cycles, 'instructions': n,
+            'ipc': n / max(1, cycles), 'ilp': n / max(1, critical), 'path': path}
+
+
+def sweep(prog, trace, cfg, widths=(1, 2, 4, 8), unit_counts=(1, 2, 3, 4)):
+    """Cycles for every issue width x 'k units of every type' combination."""
+    cells = []
+    for k in unit_counts:
+        for w in widths:
+            s = simulate(prog, trace, make_config({**cfg, 'width': w, 'units': {t: k for t in TYPES}}))
+            cells.append({'w': w, 'k': k, 'cycles': s['cycles'], 'ipc': s['ipc']})
+    base = cells[0]['cycles']
+    for c in cells:
+        c['speedup'] = base / c['cycles']
+    return {'widths': list(widths), 'units': list(unit_counts), 'cells': cells}
+
+
 def compare(prog, trace, cfg, widths=(1, 2, 4, 8)):
     """Compare non-pipelined execution, issue widths, and hazard solutions."""
     def run(over):
@@ -70,6 +117,12 @@ def compare(prog, trace, cfg, widths=(1, 2, 4, 8)):
         x['speedup'] = base / x['r']['cycles']
         x['speedup_vs_nonpipelined'] = nonpiped_cycles / x['r']['cycles']
         x['efficiency'] = x['speedup'] / x['w']
+        # Same width, but with at least `w` units of every type, so the width
+        # comparison is not held back by a fixed number of execution units.
+        units = {t: max(cfg['units'][t], x['w']) for t in TYPES}
+        s = run({'width': x['w'], 'units': units})
+        x['scaled'] = {'units': units, 'cycles': s['cycles'], 'ipc': s['ipc'], 'speedup': base / s['cycles']}
+        x['ideal_cycles'] = ideal_schedule(prog, trace, cfg, x['w'])['cycles']
     sols = [('No solutions (stall only)', NO_SOLUTIONS),
             ('+ Forwarding', {**NO_SOLUTIONS, 'fwd': True}),
             ('+ Renaming', {**NO_SOLUTIONS, 'rename': True}),
@@ -78,7 +131,8 @@ def compare(prog, trace, cfg, widths=(1, 2, 4, 8)):
     if any(I['kind'] == 'B' for I in prog):
         sols.append(('+ 2-bit prediction', {**NO_SOLUTIONS, 'bp': '2bit'}))
     sols.append(('All solutions', ALL_SOLUTIONS))
-    return {'nonpipelined': nonpiped, 'widths': wr,
+    return {'nonpipelined': nonpiped, 'ideal': ideal_schedule(prog, trace, cfg),
+            'sweep': sweep(prog, trace, cfg), 'widths': wr,
             'solutions': [{'l': l, 'r': run(o)} for l, o in sols]}
 
 
