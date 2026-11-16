@@ -59,6 +59,7 @@ h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
 dialog.generator{width:min(520px,calc(100vw - 28px));border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0005}
 dialog.generator::backdrop{background:#10182888;backdrop-filter:blur(2px)}
 .genform{display:grid;gap:14px}.genform h2{margin:0;font-size:18px}.genform p{margin:0}.genform label{display:grid;gap:6px;font-size:13px;font-weight:650}.genform select,.genform input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--surface);color:var(--ink);font:inherit}
+.ab-custom-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin-top:10px}.ab-custom-grid label{display:grid;gap:5px;font-size:12px;font-weight:650}.ab-custom-grid select,.ab-custom-grid input[type=number]{width:100%;min-width:0;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--surface-2);color:var(--ink);font:inherit}.ab-toggles{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px}.ab-toggles label{display:flex;align-items:center;gap:5px;font-size:12px}.ab-toggles input{accent-color:var(--accent)}
 .cyc{font-family:var(--f-mono);font-size:13px;min-width:130px}
 .cyc b{font-size:20px;font-family:var(--f-display);font-stretch:110%}
 .scrub{flex:1 1 200px;min-width:140px;accent-color:var(--accent)}
@@ -445,8 +446,12 @@ table.cmp{border-collapse:collapse;font-size:12.5px;width:100%;font-variant-nume
         <p class="hint" style="margin:0 0 10px">Run this same program and dynamic control-flow trace on two hardware setups. Speedup is A's cycle count divided by B's.</p>
         <div class="grid2" style="align-items:end">
           <label>Setup A<select id="abA"><option value="current">Current settings</option><option value="scalar">Single issue, stall only</option><option value="wide">4-issue, OoO + full solutions</option><option value="eight">8-issue, current units</option></select></label>
-          <label>Setup B<select id="abB"><option value="current">Current settings</option><option value="scalar">Single issue, stall only</option><option value="wide" selected>4-issue, OoO + full solutions</option><option value="eight">8-issue, current units</option></select></label>
+          <label>Setup B<select id="abB"><option value="current">Current settings</option><option value="scalar">Single issue, stall only</option><option value="wide" selected>4-issue, OoO + full solutions</option><option value="eight">8-issue, current units</option><option value="custom">Custom settings…</option></select></label>
         </div>
+        <div class="row" style="margin-top:10px;gap:6px"><input id="abConfigName" type="text" maxlength="60" placeholder="Name this setup to save it" aria-label="Name for saved setup" style="flex:1;min-width:140px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;background:var(--surface);color:var(--ink)"><button class="btn" id="bSaveABA" type="button">Save A</button><button class="btn" id="bSaveABB" type="button">Save B</button></div>
+        <div class="row" style="margin-top:6px;gap:6px"><select id="abSavedManage" aria-label="Saved hardware configurations" style="flex:1;min-width:0"><option value="">Saved setups…</option></select><button class="btn" id="bDeleteAB" type="button">Delete saved</button></div>
+        <div class="hint" id="abSavedMsg" aria-live="polite" style="margin-top:4px"></div>
+        <details id="abCustomPanel" style="margin-top:10px" hidden><summary style="cursor:pointer;font-weight:650">Configure custom Setup B</summary><p class="hint" style="margin:8px 0 0">Custom values start from the current processor settings and apply to Setup B only.</p><div id="abCustomControls"></div></details>
         <div class="row" style="margin-top:10px"><button class="btn primary" id="bAB">Compare setups</button></div>
         <div id="abResults" aria-live="polite" style="margin-top:10px"></div>
       </section>
@@ -1604,13 +1609,69 @@ function localReportCSV(){
   sim.all.forEach(x=>rows.push([`#${x.id+1}`,`I${x.pc+1}`,x.I.text,x.unit||UNAME[x.type],x.ifC,x.s,x.exEnd,x.wb,x.flushC]));
   return csvText(rows);
 }
+let customBConfig=null;
+const AB_CONFIGS_KEY='ss-ab-configs';
+let savedABConfigs=[];
+try{const saved=JSON.parse(localStorage.getItem(AB_CONFIGS_KEY)||'[]');if(Array.isArray(saved))savedABConfigs=saved.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&x.config&&typeof x.config==='object');}catch(e){}
+function refreshSavedABConfigs(){
+  ['abA','abB'].forEach(id=>{
+    const select=$('#'+id),value=select.value;
+    select.querySelectorAll('option[data-saved]').forEach(o=>o.remove());
+    savedABConfigs.forEach(x=>{const o=document.createElement('option');o.value='saved:'+x.id;o.textContent='Saved: '+x.name;o.dataset.saved='1';select.appendChild(o);});
+    if([...select.options].some(o=>o.value===value))select.value=value;
+  });
+  const manage=$('#abSavedManage');manage.innerHTML='';const first=document.createElement('option');first.value='';first.textContent='Saved setups…';manage.appendChild(first);
+  savedABConfigs.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;manage.appendChild(o);});
+  $('#bDeleteAB').disabled=!savedABConfigs.length;
+}
+function saveABConfig(which){
+  const name=$('#abConfigName').value.trim();if(!name){$('#abSavedMsg').textContent='Enter a name for this setup first.';$('#abConfigName').focus();return;}
+  const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+  try{
+    savedABConfigs.push({id,name,config:configForAB($('#ab'+which).value)});
+    localStorage.setItem(AB_CONFIGS_KEY,JSON.stringify(savedABConfigs));refreshSavedABConfigs();
+    $('#ab'+which).value='saved:'+id;$('#abConfigName').value='';$('#abSavedMsg').textContent=`Saved “${name}”. It is available in either setup selector on this browser.`;
+  }catch(e){savedABConfigs=savedABConfigs.filter(x=>x.id!==id);$('#abSavedMsg').textContent='Could not save this setup in browser storage.';}
+}
+$('#bSaveABA').onclick=()=>saveABConfig('A');
+$('#bSaveABB').onclick=()=>saveABConfig('B');
+$('#bDeleteAB').onclick=()=>{
+  const id=$('#abSavedManage').value;if(!id)return;
+  const entry=savedABConfigs.find(x=>x.id===id);savedABConfigs=savedABConfigs.filter(x=>x.id!==id);
+  try{localStorage.setItem(AB_CONFIGS_KEY,JSON.stringify(savedABConfigs));}catch(e){}
+  ['abA','abB'].forEach(k=>{if($('#'+k).value==='saved:'+id)$('#'+k).value='current';});
+  refreshSavedABConfigs();$('#abSavedMsg').textContent=entry?`Deleted “${entry.name}”.`:'';
+};
+function renderCustomB(){
+  if(!customBConfig)customBConfig=JSON.parse(JSON.stringify(cfg));
+  const c=customBConfig,select=(id,val,opts)=>`<select id="${id}">${opts.map(([v,l])=>`<option value="${v}"${String(v)===String(val)?' selected':''}>${l}</option>`).join('')}</select>`,num=(id,val,min,max)=>`<input id="${id}" type="number" min="${min}" max="${max}" value="${val}">`;
+  $('#abCustomControls').innerHTML=`<div class="ab-custom-grid">
+    <label>Issue width${select('abWidth',c.width,[1,2,4,8].map(x=>[x,`${x}-issue`]))}</label>
+    <label>Issue queue entries${num('abWindow',c.window,2,32)}</label><label>Reorder buffer entries${num('abRob',c.rob??64,4,128)}</label>
+    ${['ALU','MUL','MEM'].map(t=>`<label>${({ALU:'ALU',MUL:'Multiplier',MEM:'Load/store'})[t]} units${num('abUnit'+t,c.units[t],1,4)}</label><label>${({ALU:'ALU',MUL:'Multiplier',MEM:'Memory'})[t]} latency${num('abLat'+t,c.lat[t],1,10)}</label>`).join('')}
+    <label>Branch units${num('abUnitBR',c.units.BR,1,4)}</label>
+    <label>Branch handling${select('abBp',c.bp,[['stall','Stall'],['nt','Predict not taken'],['2bit','2-bit predictor']])}</label>
+  </div><div class="ab-toggles">${[['fwd','Data forwarding'],['rename','Register renaming'],['ooo','Out-of-order issue'],['pipe','Pipelined units']].map(([k,l])=>`<label><input id="ab-${k}" type="checkbox"${c[k]?' checked':''}>${l}</label>`).join('')}</div>`;
+  $('#abCustomControls').querySelectorAll('input,select').forEach(el=>el.addEventListener('change',()=>{customBConfig=readCustomB();}));
+}
+function readCustomB(){
+  const n=(id,min,max)=>clamp(parseInt($('#'+id).value,10),min,max);
+  return {width:n('abWidth',1,8),units:{ALU:n('abUnitALU',1,4),MUL:n('abUnitMUL',1,4),MEM:n('abUnitMEM',1,4),BR:n('abUnitBR',1,4)},lat:{ALU:n('abLatALU',1,10),MUL:n('abLatMUL',1,10),MEM:n('abLatMEM',1,10)},window:n('abWindow',2,32),rob:n('abRob',4,128),bp:$('#abBp').value,fwd:$('#ab-fwd').checked,rename:$('#ab-rename').checked,ooo:$('#ab-ooo').checked,pipe:$('#ab-pipe').checked};
+}
+$('#abB').onchange=()=>{
+  const panel=$('#abCustomPanel'),custom=$('#abB').value==='custom';panel.hidden=!custom;panel.open=custom;
+  if(custom&&!$('#abCustomControls').childElementCount)renderCustomB();
+};
 function configForAB(name){
   const c=JSON.parse(JSON.stringify(cfg));
+  if(name.startsWith('saved:')){const x=savedABConfigs.find(q=>q.id===name.slice(6));if(!x)throw new Error('Saved hardware configuration was not found.');return JSON.parse(JSON.stringify(x.config));}
   if(name==='scalar'){c.width=1;c.units={ALU:1,MUL:1,MEM:1,BR:1};c.fwd=false;c.rename=false;c.ooo=false;c.pipe=false;c.bp='stall';}
   else if(name==='wide'){c.width=4;c.units={ALU:2,MUL:2,MEM:2,BR:1};c.fwd=true;c.rename=true;c.ooo=true;c.pipe=true;c.bp='2bit';}
   else if(name==='eight')c.width=8;
+  else if(name==='custom')return readCustomB();
   return c;
 }
+refreshSavedABConfigs();
 async function runABSetup(source,c){
   if(API!==null){
     const r=await post('/api/simulate',{source,config:c,compare:false,snapshots:false}),d=await r.json();
@@ -1629,7 +1690,7 @@ $('#bAB').onclick=async()=>{
     const [a,b]=await Promise.all([runABSetup(source,ca),runABSetup(source,cb)]);
     const speed=a.r.cycles/Math.max(1,b.r.cycles),delta=(a.r.cycles-b.r.cycles)/Math.max(1,a.r.cycles)*100;
     const data=[['Setup A',$('#abA').selectedOptions[0].textContent,a,ca],['Setup B',$('#abB').selectedOptions[0].textContent,b,cb]];
-    out.innerHTML=`<div class="hint">${delta>=0?'B used '+Math.abs(delta).toFixed(1)+'% fewer cycles than A.':'B used '+Math.abs(delta).toFixed(1)+'% more cycles than A.'} Speedup B vs A: <b>${speed.toFixed(2)}×</b>. Both rows use the same source and reference instruction path.${a.trunc||b.trunc||a.r.limit||b.r.limit?' One or both runs are partial; treat the comparison as incomplete.':''}</div><div class="tblwrap"><table class="cmp"><thead><tr><th>Setup</th><th>Cycles</th><th>IPC</th><th>Unit utilization</th><th>Issue slot use</th><th>Speedup vs non-pipelined</th></tr></thead><tbody>${data.map(([label,name,q,c])=>{const np=runABBaseline(q,c);return `<tr><td>${label}: ${esc(name)}</td><td>${q.r.cycles}</td><td>${q.r.ipc.toFixed(3)}</td><td>${pct(q.r.util)}</td><td>${pct(q.r.issueUtil)}</td><td>${(np/Math.max(1,q.r.cycles)).toFixed(2)}×</td></tr>`;}).join('')}</tbody></table></div>`;
+    out.innerHTML=`<div class="hint">${delta>=0?'B used '+Math.abs(delta).toFixed(1)+'% fewer cycles than A.':'B used '+Math.abs(delta).toFixed(1)+'% more cycles than A.'} Speedup B vs A: <b>${speed.toFixed(2)}×</b>. Both rows use the same source and reference instruction path.${a.trunc||b.trunc||a.r.limit||b.r.limit?' One or both runs are partial; treat the comparison as incomplete.':''}</div><div class="tblwrap"><table class="cmp"><thead><tr><th>Setup</th><th>Cycles</th><th>IPC</th><th>Unit utilization</th><th>Issue slot use</th><th>Speedup vs non-pipelined</th></tr></thead><tbody>${data.map(([label,name,q,c])=>{const np=runABBaseline(q,c);return `<tr><td>${label}: ${esc(name)}</td><td>${q.r.cycles}</td><td>${q.r.ipc.toFixed(3)}</td><td>${pct(q.r.util)}</td><td>${pct(q.r.issueUtil)}</td><td>${(np/Math.max(1,q.r.cycles)).toFixed(2)}×</td></tr>`;}).join('')}</tbody></table></div><details style="margin-top:8px"><summary style="cursor:pointer">Show exact configurations</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px">${esc(JSON.stringify({A:ca,B:cb},null,2))}</pre></details>`;
   }catch(e){out.innerHTML=`<p class="err">${esc(e.message||'The comparison failed.')}</p>`;}
   finally{btn.disabled=false;}
 };

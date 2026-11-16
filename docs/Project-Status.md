@@ -10,6 +10,8 @@ This page supersedes the implementation-status statements in `Planned-Features.d
 - Forwarding, renaming, out-of-order issue, pipelined units, stall/not-taken/2-bit branch handling, timing visualization, saved experiments and CSV export.
 - Non-pipelined baseline, CPI/IPC, speedup versus the baseline and scalar pipeline, and issue-width efficiency.
 - A/B comparison of selectable hardware profiles on the same source program, with cycles, IPC, unit utilization, issue-slot use, and speedup.
+- Setup B in the A/B comparison can also be customized across issue width, unit counts and latencies, queue capacities, branch handling, forwarding, renaming, issue order and pipelining.
+- Named A/B hardware configurations can be saved in browser local storage and reused in either comparison slot.
 - Dynamic issue-level parallelism table showing instructions issued together and the observed dependency, ordering, or unit blockers each cycle.
 - CSV run report available from both the browser engine and backend, including key metrics and per-instruction stage timing.
 - Run-specific issue/fetch stall events and measured hardware-setting comparisons.
